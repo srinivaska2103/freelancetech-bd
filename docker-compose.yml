@@ -1,0 +1,70 @@
+services:
+  # -------------------------------------------------------------
+  # 1. PostgreSQL Database
+  # -------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: vexa_postgres
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: Admin@123
+      POSTGRES_DB: vexatechdb
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d vexatechdb"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - backend_network
+
+  # -------------------------------------------------------------
+  # 2. Node.js Express Backend API
+  # -------------------------------------------------------------
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: vexa_backend
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: 5000
+      NODE_ENV: production
+      DATABASE_URL: "postgresql://postgres:Admin%40123@postgres:5432/vexatechdb?schema=public"
+      CORS_ORIGIN: "*"
+      FRONTEND_URL: "${FRONTEND_URL:-http://localhost:3000}"
+      APP_URL: "${APP_URL:-http://localhost:5000}"
+      SUBDOMAIN_ENABLED: "${SUBDOMAIN_ENABLED:-false}"
+      JWT_ACCESS_SECRET: "${JWT_ACCESS_SECRET:-b8d00aab6f760a2682d6822e7084d0c1aea176424154fcd81d84c8fecc9880f3b09eaf9ed15b84715564327251f68bd4c609cdae6e84f4e73d0b749c8064fe4b}"
+      JWT_REFRESH_SECRET: "${JWT_REFRESH_SECRET:-57c963444538c3e82f965206e722149061b3556ef9b44df2bc978baf2a252cd2c98f371803fa2cb26969245dbec55a849673520666ece755f34b31c8ba514a68}"
+      JWT_ACCESS_EXPIRES_IN: "15m"
+      JWT_REFRESH_EXPIRES_IN: "7d"
+      SMTP_HOST: "${SMTP_HOST:-smtpout.secureserver.net}"
+      SMTP_PORT: "${SMTP_PORT:-587}"
+      SMTP_SECURE: "${SMTP_SECURE:-false}"
+      SMTP_USER: "${SMTP_USER:-noreply@vexatech.in}"
+      SMTP_PASS: "${SMTP_PASS:-Srini@2103}"
+      SMTP_FROM: "${SMTP_FROM:-Vexatech Support <noreply@vexatech.in>}"
+    ports:
+      - "5000:5000"
+    volumes:
+      - backend_uploads:/app/uploads
+    networks:
+      - backend_network
+
+volumes:
+  postgres_data:
+    driver: local
+  backend_uploads:
+    driver: local
+
+networks:
+  backend_network:
+    driver: bridge

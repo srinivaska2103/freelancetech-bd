@@ -1,0 +1,151 @@
+export const UserRoles = {
+  CEO: 'CEO',
+  HR_MANAGER: 'HR_MANAGER',
+  PROJECT_MANAGER: 'PROJECT_MANAGER',
+  TEAM_LEADER: 'TEAM_LEADER',
+  EMPLOYEE: 'EMPLOYEE',
+  FINANCE_MANAGER: 'FINANCE_MANAGER',
+  CLIENT: 'CLIENT'
+};
+
+export const UserStatuses = {
+  ACTIVE: 'ACTIVE',
+  INACTIVE: 'INACTIVE',
+  SUSPENDED: 'SUSPENDED'
+};
+
+export const EmploymentTypes = {
+  FULL_TIME: 'FULL_TIME',
+  PART_TIME: 'PART_TIME',
+  CONTRACT: 'CONTRACT',
+  INTERN: 'INTERN'
+};
+
+export const EmploymentStatuses = {
+  ACTIVE: 'ACTIVE',
+  ON_LEAVE: 'ON_LEAVE',
+  RESIGNED: 'RESIGNED',
+  TERMINATED: 'TERMINATED'
+};
+export const ClientStatuses = {
+  LEAD: 'LEAD',
+  PROSPECT: 'PROSPECT',
+  ACTIVE: 'ACTIVE',
+  COMPLETED: 'COMPLETED',
+  INACTIVE: 'INACTIVE'
+};
+
+export const LeadStatuses = {
+  NEW: 'NEW',
+  CONTACTED: 'CONTACTED',
+  QUALIFIED: 'QUALIFIED',
+  PROPOSAL_SENT: 'PROPOSAL_SENT',
+  WON: 'WON',
+  LOST: 'LOST'
+};
+export const QuotationStatuses = {
+  DRAFT: 'DRAFT',
+  SENT: 'SENT',
+  ACCEPTED: 'ACCEPTED',
+  REJECTED: 'REJECTED',
+  EXPIRED: 'EXPIRED'
+};
+
+export const OnboardingStatuses = {
+  PENDING: 'PENDING',
+  DOCUMENTS_PENDING: 'DOCUMENTS_PENDING',
+  REQUIREMENTS_PENDING: 'REQUIREMENTS_PENDING',
+  ADVANCE_PENDING: 'ADVANCE_PENDING',
+  COMPLETED: 'COMPLETED',
+  CANCELLED: 'CANCELLED'
+};
+export const ProjectTypes = {
+  FIXED: 'FIXED',
+  RECURRING: 'RECURRING'
+};
+
+export const ProjectStatuses = {
+  NEW: 'NEW',
+  PLANNING: 'PLANNING',
+  IN_PROGRESS: 'IN_PROGRESS',
+  REVIEW: 'REVIEW',
+  CLIENT_APPROVAL: 'CLIENT_APPROVAL',
+  ON_HOLD: 'ON_HOLD',
+  COMPLETED: 'COMPLETED',
+  CANCELLED: 'CANCELLED'
+};
+
+export const TaskStatuses = {
+  TODO: 'TODO',
+  IN_PROGRESS: 'IN_PROGRESS',
+  IN_REVIEW: 'IN_REVIEW',
+  COMPLETED: 'COMPLETED',
+  CANCELLED: 'CANCELLED'
+};
+export const PaymentStatuses = {
+  PENDING: 'PENDING',
+  COMPLETED: 'COMPLETED',
+  FAILED: 'FAILED',
+  REFUNDED: 'REFUNDED',
+  PARTIALLY_REFUNDED: 'PARTIALLY_REFUNDED'
+};
+
+export const InvoiceStatuses = {
+  DRAFT: 'DRAFT',
+  SENT: 'SENT',
+  PARTIALLY_PAID: 'PARTIALLY_PAID',
+  PAID: 'PAID',
+  OVERDUE: 'OVERDUE',
+  CANCELLED: 'CANCELLED'
+};
+
+export const RefundStatuses = {
+  REQUESTED: 'REQUESTED',
+  UNDER_REVIEW: 'UNDER_REVIEW',
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED',
+  PROCESSING: 'PROCESSING',
+  REFUNDED: 'REFUNDED'
+};
+
+export const PaymentTypes = {
+  ADVANCE: 'ADVANCE',
+  MILESTONE: 'MILESTONE',
+  FINAL: 'FINAL',
+  RECURRING: 'RECURRING',
+  OTHER: 'OTHER'
+};
+export const AttendanceStatuses = {
+  PRESENT: 'PRESENT',
+  ABSENT: 'ABSENT',
+  HALF_DAY: 'HALF_DAY',
+  LATE: 'LATE',
+  ON_LEAVE: 'ON_LEAVE',
+  ON_BREAK: 'ON_BREAK',
+  ON_LUNCH: 'ON_LUNCH',
+  CHECKED_OUT: 'CHECKED_OUT'
+};
+
+export const BreakTypes = {
+  BREAK: 'BREAK',
+  LUNCH: 'LUNCH'
+};
+
+export const LeaveStatuses = {
+  PENDING: 'PENDING',
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED',
+  CANCELLED: 'CANCELLED'
+};
+
+export const PayrollStatuses = {
+  DRAFT: 'DRAFT',
+  PROCESSED: 'PROCESSED',
+  PAID: 'PAID'
+};
+export const ExpenseStatuses = {
+  PENDING: 'PENDING',
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED',
+  REIMBURSED: 'REIMBURSED'
+};
