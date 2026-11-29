@@ -402,5 +402,17 @@ export class OnboardingService {
       include: { client: true, quotation: true, projectManager: true }
     });
   }
+
+  /**
+   * Delete onboarding record permanently
+   */
+  static async deleteOnboarding(clientId) {
+    const onboarding = await prisma.clientOnboarding.findUnique({ where: { clientId } });
+    if (!onboarding) throw { status: 404, message: 'Client onboarding not found.' };
+
+    return prisma.clientOnboarding.delete({
+      where: { clientId }
+    });
+  }
 }
 

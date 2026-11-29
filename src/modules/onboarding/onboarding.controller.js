@@ -288,5 +288,31 @@ export class OnboardingController {
       next(error);
     }
   }
+
+  /**
+   * DELETE /api/v1/onboardings/client/:clientId
+   */
+  static async deleteOnboarding(req, res, next) {
+    try {
+      const { clientId } = req.params;
+      await OnboardingService.deleteOnboarding(clientId);
+
+      await recordActivity({
+        userId: req.user?.id,
+        action: 'ONBOARDING_DELETED',
+        module: 'ONBOARDING',
+        recordId: clientId,
+        ipAddress: req.ip,
+        userAgent: req.get('User-Agent')
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: 'Onboarding record deleted successfully.'
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
 }
 

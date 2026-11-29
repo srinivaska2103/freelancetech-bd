@@ -20,6 +20,7 @@ import notificationRoutes from '../modules/notification/notification.routes.js';
 import reportRoutes from '../modules/reports/report.routes.js';
 import searchRoutes from '../modules/search/search.routes.js';
 import chatRoutes from '../modules/chat/chat.routes.js';
+import companyRoutes from '../modules/company/company.routes.js';
 
 const router = Router();
 
@@ -59,5 +60,6 @@ router.use('/notifications', notificationRoutes);
 router.use('/reports', reportRoutes);
 router.use('/search', searchRoutes);
 router.use('/chat', chatRoutes);
+router.use('/company', companyRoutes);
 
 export default router;

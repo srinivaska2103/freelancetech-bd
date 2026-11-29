@@ -256,6 +256,36 @@ export class AuthController {
   }
 
   /**
+   * Delete User Account & Synchronize with Employee Directory
+   * DELETE /api/v1/auth/users/:id
+   */
+  static async deleteUser(req, res, next) {
+    try {
+      const { id } = req.params;
+      const result = await AuthService.deleteUser({
+        actorUserId: req.user?.id,
+        targetUserId: id
+      });
+
+      await recordActivity({
+        userId: req.user?.id,
+        action: 'USER_DELETED',
+        module: 'AUTH',
+        recordId: id,
+        ipAddress: req.ip,
+        userAgent: req.get('User-Agent')
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: result.message
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
    * POST /api/v1/auth/employees
    */
   static async createEmployeeAccount(req, res, next) {

@@ -62,5 +62,11 @@ router.patch(
   EmployeeController.updateEmployeeStatus
 );
 
+router.delete(
+  '/:id',
+  authorizeRoles(UserRoles.CEO, UserRoles.HR_MANAGER),
+  EmployeeController.deleteEmployee
+);
+
 export default router;
 

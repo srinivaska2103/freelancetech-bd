@@ -7,18 +7,34 @@ const SALT_ROUNDS = 12;
 
 export class EmployeeService {
   /**
-   * Automatically generate next employee code: EMP-0001, EMP-0002...
+   * Automatically generate next employee code per company: EMP-0001, EMP-0002... or CEO-0001, CEO-0002...
    */
-  static async generateEmployeeCode() {
-    const totalEmployees = await prisma.employee.count();
-    const sequence = (totalEmployees + 1).toString().padStart(4, '0');
-    let code = `EMP-${sequence}`;
+  static async generateEmployeeCode(role = 'EMPLOYEE', companyId = null) {
+    const isCeo = role === UserRoles.CEO || role === 'CEO';
+    const prefix = isCeo ? 'CEO' : 'EMP';
 
-    let exists = await prisma.employee.findUnique({ where: { employeeCode: code } });
+    const whereClause = {
+      employeeCode: { startsWith: `${prefix}-` }
+    };
+    if (companyId) {
+      whereClause.companyId = companyId;
+    }
+
+    const count = await prisma.employee.count({
+      where: whereClause
+    });
+    const sequence = (count + 1).toString().padStart(4, '0');
+    let code = `${prefix}-${sequence}`;
+
+    let exists = await prisma.employee.findFirst({
+      where: companyId ? { companyId, employeeCode: code } : { employeeCode: code }
+    });
     let counter = 1;
     while (exists) {
-      code = `EMP-${(totalEmployees + 1 + counter).toString().padStart(4, '0')}`;
-      exists = await prisma.employee.findUnique({ where: { employeeCode: code } });
+      code = `${prefix}-${(count + 1 + counter).toString().padStart(4, '0')}`;
+      exists = await prisma.employee.findFirst({
+        where: companyId ? { companyId, employeeCode: code } : { employeeCode: code }
+      });
       counter++;
     }
 
@@ -41,7 +57,8 @@ export class EmployeeService {
     dateOfJoining = new Date(),
     phone,
     address,
-    emergencyContact
+    emergencyContact,
+    companyId = null
   }) {
     // Check if email already in use
     const existing = await prisma.user.findUnique({
@@ -69,7 +86,19 @@ export class EmployeeService {
       if (!mgr) throw { status: 404, message: 'Reporting manager employee not found.' };
     }
 
-    const employeeCode = await this.generateEmployeeCode();
+    const employeeCode = await this.generateEmployeeCode(role, companyId);
+
+    // If registering a CEO and no dept/designation specified, assign default Executive Leadership & CEO designation
+    if ((role === UserRoles.CEO || role === 'CEO') && !departmentId && !designationId) {
+      const execDept = await prisma.department.findFirst({
+        where: { name: { contains: 'Executive Leadership', mode: 'insensitive' } }
+      });
+      const ceoDesig = await prisma.designation.findFirst({
+        where: { title: { contains: 'Chief Executive Officer', mode: 'insensitive' } }
+      });
+      if (execDept) departmentId = execDept.id;
+      if (ceoDesig) designationId = ceoDesig.id;
+    }
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
 
     const createdEmployee = await prisma.$transaction(async (tx) => {
@@ -80,7 +109,8 @@ export class EmployeeService {
           firstName: firstName.trim(),
           lastName: lastName.trim(),
           role,
-          status: UserStatuses.ACTIVE
+          status: UserStatuses.ACTIVE,
+          companyId: companyId || null
         }
       });
 
@@ -88,6 +118,7 @@ export class EmployeeService {
         data: {
           userId: user.id,
           employeeCode,
+          companyId: companyId || null,
           departmentId: departmentId || null,
           designationId: designationId || null,
           managerId: managerId || null,
@@ -451,6 +482,67 @@ export class EmployeeService {
           }
         }
       });
+    });
+  }
+
+  /**
+   * Delete an employee (and cascading user account)
+   */
+  static async deleteEmployee(id) {
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    if (!id || !uuidRegex.test(id)) {
+      throw { status: 404, message: `Employee with ID '${id}' not found.` };
+    }
+
+    const employee = await prisma.employee.findUnique({
+      where: { id },
+      include: {
+        user: true,
+        directReports: { select: { id: true } }
+      }
+    });
+
+    if (!employee) {
+      throw { status: 404, message: 'Employee not found.' };
+    }
+
+    // Safety check: Prevent deleting active CEO
+    if (employee.user?.role === UserRoles.CEO) {
+      throw { status: 403, message: 'Security restriction: CEO account cannot be deleted.' };
+    }
+
+    return prisma.$transaction(async (tx) => {
+      // Reassign any direct reports to have no manager before deletion
+      if (employee.directReports?.length > 0) {
+        await tx.employee.updateMany({
+          where: { managerId: id },
+          data: { managerId: null }
+        });
+      }
+
+      // Delete attendance, payrolls, leaves, assignments associated with employee
+      await tx.attendance.deleteMany({ where: { employeeId: id } });
+      await tx.leaveRequest.deleteMany({ where: { employeeId: id } });
+      await tx.payroll.deleteMany({ where: { employeeId: id } });
+      await tx.projectAssignment.deleteMany({ where: { employeeId: id } });
+      await tx.projectMember.deleteMany({ where: { employeeId: id } });
+      await tx.projectTeamMember.deleteMany({ where: { employeeId: id } });
+      await tx.employeeDocument.deleteMany({ where: { employeeId: id } });
+
+      // Delete employee record
+      await tx.employee.delete({ where: { id } });
+
+      // Delete corresponding user record if exists
+      if (employee.userId) {
+        // Also revoke all refresh tokens and sessions
+        await tx.session?.deleteMany?.({ where: { userId: employee.userId } }).catch(() => {});
+        await tx.refreshToken.deleteMany({ where: { userId: employee.userId } });
+        await tx.notification.deleteMany({ where: { userId: employee.userId } });
+        await tx.activityLog.deleteMany({ where: { userId: employee.userId } });
+        await tx.user.delete({ where: { id: employee.userId } });
+      }
+
+      return { success: true, message: `Employee ${employee.employeeCode} and user account deleted successfully.` };
     });
   }
 }

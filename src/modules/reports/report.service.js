@@ -151,15 +151,15 @@ export class ReportService {
       }),
       prisma.quotation.findMany({
         where: dateQuery,
-        select: { id: true, quotationNumber: true, status: true, grandTotal: true, createdAt: true }
+        select: { id: true, quotationNo: true, status: true, totalAmount: true, createdAt: true }
       }),
       prisma.employee.count({ where: { status: 'ACTIVE' } })
     ]);
 
     const totalProjectValue = projects.reduce((acc, p) => acc + Number(p.budget || 0), 0);
-    const totalQuotationValue = quotations.reduce((acc, q) => acc + Number(q.grandTotal || 0), 0);
+    const totalQuotationValue = quotations.reduce((acc, q) => acc + Number(q.totalAmount || 0), 0);
     const approvedQuotations = quotations.filter(q => q.status === 'ACCEPTED');
-    const approvedQuotationValue = approvedQuotations.reduce((acc, q) => acc + Number(q.grandTotal || 0), 0);
+    const approvedQuotationValue = approvedQuotations.reduce((acc, q) => acc + Number(q.totalAmount || 0), 0);
     const quotationConversionRate = quotations.length > 0 
       ? Math.round((approvedQuotations.length / quotations.length) * 100) 
       : 0;
@@ -464,7 +464,7 @@ export class ReportService {
       }),
       prisma.quotation.findMany({
         where: range ? { createdAt: range } : {},
-        select: { id: true, status: true, grandTotal: true }
+        select: { id: true, status: true, totalAmount: true }
       })
     ]);
 

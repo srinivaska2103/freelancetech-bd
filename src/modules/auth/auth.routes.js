@@ -54,6 +54,13 @@ router.patch(
   AuthController.updateUserStatus
 );
 
+router.delete(
+  '/users/:id',
+  authenticate,
+  authorizeRoles(UserRoles.CEO),
+  AuthController.deleteUser
+);
+
 // CEO-only User & Permission Management Endpoints
 router.get(
   '/users',

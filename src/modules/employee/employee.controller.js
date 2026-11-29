@@ -20,7 +20,10 @@ export class EmployeeController {
         });
       }
 
-      const employee = await EmployeeService.createEmployee(req.body);
+      const employee = await EmployeeService.createEmployee({
+        ...req.body,
+        companyId: req.companyId || req.user?.companyId
+      });
 
       await recordActivity({
         userId: req.user?.id,
@@ -167,6 +170,33 @@ export class EmployeeController {
         success: true,
         message: `Employee status updated to ${status}.`,
         data: updated
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Delete employee
+   * DELETE /api/v1/employees/:id
+   */
+  static async deleteEmployee(req, res, next) {
+    try {
+      const { id } = req.params;
+      const result = await EmployeeService.deleteEmployee(id);
+
+      await recordActivity({
+        userId: req.user?.id,
+        action: 'EMPLOYEE_DELETED',
+        module: 'EMPLOYEE',
+        recordId: id,
+        ipAddress: req.ip,
+        userAgent: req.get('User-Agent')
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: result.message
       });
     } catch (error) {
       next(error);

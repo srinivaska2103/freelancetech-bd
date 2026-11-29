@@ -120,6 +120,16 @@ export class AuthService {
             employeeCode: true,
             status: true
           }
+        },
+        Company: {
+          select: {
+            id: true,
+            companyCode: true,
+            companyName: true,
+            companySlug: true,
+            logoUrl: true,
+            status: true
+          }
         }
       }
     });
@@ -159,7 +169,9 @@ export class AuthService {
     });
 
     // Exclude passwordHash from user object
-    const { passwordHash, passwordResetToken, passwordResetExpiry, ...safeUser } = user;
+    const { passwordHash, passwordResetToken, passwordResetExpiry, Company, ...safeUser } = user;
+    safeUser.company = Company || null;
+    safeUser.companySlug = Company?.companySlug || null;
 
     return {
       user: safeUser,
@@ -375,15 +387,85 @@ export class AuthService {
       }
     });
 
+    // Synchronize User Account status directly with Employee Directory status
+    try {
+      const newEmploymentStatus = status === UserStatuses.ACTIVE ? EmploymentStatuses.ACTIVE : EmploymentStatuses.RESIGNED;
+      await prisma.employee.updateMany({
+        where: { userId },
+        data: { status: newEmploymentStatus }
+      });
+    } catch (empSyncErr) {
+      console.warn('[UserAccounts Sync] Failed to sync employee status:', empSyncErr.message);
+    }
+
     if (status !== UserStatuses.ACTIVE) {
-      // Revoke all active refresh tokens
+      // Revoke all active refresh tokens and sessions
       await prisma.refreshToken.updateMany({
         where: { userId },
         data: { isRevoked: true }
       });
+      await prisma.session?.updateMany?.({
+        where: { userId },
+        data: { isRevoked: true }
+      }).catch(() => {});
     }
 
     return updated;
+  }
+
+  /**
+   * Delete a User Account and synchronize deletion in Employee Directory
+   */
+  static async deleteUser({ actorUserId, targetUserId }) {
+    const targetUser = await prisma.user.findUnique({
+      where: { id: targetUserId }
+    });
+
+    if (!targetUser) {
+      throw { status: 404, message: 'User account not found.' };
+    }
+
+    if (targetUser.role === UserRoles.CEO) {
+      throw { status: 403, message: 'Security restriction: CEO account cannot be deleted.' };
+    }
+
+    if (actorUserId === targetUserId) {
+      throw { status: 400, message: 'Security violation: You cannot delete your own account.' };
+    }
+
+    return prisma.$transaction(async (tx) => {
+      // Find associated employee if any
+      const employee = await tx.employee.findUnique({
+        where: { userId: targetUserId },
+        select: { id: true }
+      });
+
+      if (employee) {
+        // Reassign direct reports
+        await tx.employee.updateMany({
+          where: { managerId: employee.id },
+          data: { managerId: null }
+        });
+
+        // Delete relations
+        await tx.attendance.deleteMany({ where: { employeeId: employee.id } });
+        await tx.leaveRequest.deleteMany({ where: { employeeId: employee.id } });
+        await tx.payroll.deleteMany({ where: { employeeId: employee.id } });
+        await tx.projectAssignment.deleteMany({ where: { employeeId: employee.id } });
+        await tx.projectMember.deleteMany({ where: { employeeId: employee.id } });
+        await tx.projectTeamMember.deleteMany({ where: { employeeId: employee.id } });
+        await tx.employeeDocument.deleteMany({ where: { employeeId: employee.id } });
+        await tx.employee.delete({ where: { id: employee.id } });
+      }
+
+      await tx.session?.deleteMany?.({ where: { userId: targetUserId } }).catch(() => {});
+      await tx.refreshToken.deleteMany({ where: { userId: targetUserId } });
+      await tx.notification.deleteMany({ where: { userId: targetUserId } });
+      await tx.activityLog.deleteMany({ where: { userId: targetUserId } });
+      await tx.user.delete({ where: { id: targetUserId } });
+
+      return { success: true, message: `Account for ${targetUser.email} and associated employee records deleted.` };
+    });
   }
 
   /**
@@ -588,6 +670,16 @@ export class AuthService {
             employeeCode: true,
             status: true
           }
+        },
+        Company: {
+          select: {
+            id: true,
+            companyCode: true,
+            companyName: true,
+            companySlug: true,
+            logoUrl: true,
+            status: true
+          }
         }
       }
     });
@@ -688,7 +780,9 @@ export class AuthService {
 
     console.log(`[OTP] Independent server-side session created: ${sessionData.sessionId}`);
 
-    const { passwordHash, passwordResetToken, passwordResetExpiry, ...safeUser } = user;
+    const { passwordHash, passwordResetToken, passwordResetExpiry, Company, ...safeUser } = user;
+    safeUser.company = Company || null;
+    safeUser.companySlug = Company?.companySlug || null;
 
     return {
       user: safeUser,
@@ -764,7 +858,7 @@ export class AuthService {
       throw { status: 400, message: 'Security violation: You cannot modify your own role.' };
     }
 
-    return prisma.user.update({
+    const updatedUser = await prisma.user.update({
       where: { id: targetUserId },
       data: { role: newRole },
       select: {
@@ -776,6 +870,52 @@ export class AuthService {
         status: true
       }
     });
+
+    // Sync role change to corresponding Employee record if exists
+    try {
+      const employee = await prisma.employee.findUnique({
+        where: { userId: targetUserId }
+      });
+      if (employee) {
+        const empUpdateData = { updatedAt: new Date() };
+
+        // If promoted to CEO, ensure employeeCode reflects CEO- prefix, Executive Leadership dept and CEO designation
+        if (newRole === UserRoles.CEO) {
+          if (!employee.employeeCode.startsWith('CEO-')) {
+            const ceoCount = await prisma.employee.count({
+              where: { employeeCode: { startsWith: 'CEO-' } }
+            });
+            empUpdateData.employeeCode = `CEO-${String(ceoCount + 1).padStart(4, '0')}`;
+          }
+
+          // Link to Executive Leadership department and CEO designation if available
+          const execDept = await prisma.department.findFirst({
+            where: {
+              companyId: targetUser.companyId || undefined,
+              name: { contains: 'Executive Leadership', mode: 'insensitive' }
+            }
+          });
+          const ceoDesig = await prisma.designation.findFirst({
+            where: {
+              companyId: targetUser.companyId || undefined,
+              title: { contains: 'Chief Executive Officer', mode: 'insensitive' }
+            }
+          });
+
+          if (execDept) empUpdateData.departmentId = execDept.id;
+          if (ceoDesig) empUpdateData.designationId = ceoDesig.id;
+        }
+
+        await prisma.employee.update({
+          where: { id: employee.id },
+          data: empUpdateData
+        });
+      }
+    } catch (syncErr) {
+      console.warn('[UserAccounts Sync] Notice updating employee:', syncErr.message);
+    }
+
+    return updatedUser;
   }
 
   /**
@@ -1035,9 +1175,15 @@ export class AuthService {
       });
 
       if (!ceoEmployee) {
-        // Generate unique employee code for this company's CEO
-        const compSuffix = String(seqNum).padStart(4, '0');
-        const ceoEmployeeCode = `CEO-${compSuffix}`;
+        // For each new company, the initial CEO starts at CEO-0001 (or next CEO sequence for this company)
+        const ceoCount = await tx.employee.count({
+          where: {
+            companyId: newCompany.id,
+            employeeCode: { startsWith: 'CEO-' }
+          }
+        });
+        const ceoSuffix = String(ceoCount + 1).padStart(4, '0');
+        const ceoEmployeeCode = `CEO-${ceoSuffix}`;
 
         ceoEmployee = await tx.employee.create({
           data: {

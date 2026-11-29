@@ -106,5 +106,12 @@ router.post(
   OnboardingController.cancelOnboarding
 );
 
+// Delete Onboarding
+router.delete(
+  '/client/:clientId',
+  authorizeRoles(UserRoles.CEO, UserRoles.PROJECT_MANAGER, UserRoles.ADMIN),
+  OnboardingController.deleteOnboarding
+);
+
 export default router;
 
