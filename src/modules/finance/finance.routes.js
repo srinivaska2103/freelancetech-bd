@@ -116,4 +116,31 @@ router.patch(
   FinanceController.updateExpenseStatus
 );
 
+router.put(
+  '/expenses/:id',
+  authorizeRoles(
+    UserRoles.CEO,
+    UserRoles.FINANCE_MANAGER,
+    UserRoles.PROJECT_MANAGER,
+    UserRoles.TEAM_LEADER,
+    UserRoles.HR_MANAGER,
+    UserRoles.EMPLOYEE
+  ),
+  upload.single('receipt'),
+  FinanceController.updateExpense
+);
+
+router.delete(
+  '/expenses/:id',
+  authorizeRoles(
+    UserRoles.CEO,
+    UserRoles.FINANCE_MANAGER,
+    UserRoles.PROJECT_MANAGER,
+    UserRoles.TEAM_LEADER,
+    UserRoles.HR_MANAGER,
+    UserRoles.EMPLOYEE
+  ),
+  FinanceController.deleteExpense
+);
+
 export default router;

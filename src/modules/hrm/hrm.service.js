@@ -1262,4 +1262,155 @@ export class HrmService {
 
     return { payrolls, pagination: { page: pageNum, limit: limitNum, total, totalPages: Math.ceil(total / limitNum) } };
   }
+
+  /**
+   * Calculate Attendance & Active Streak for an Employee
+   * Excludes weekends and recognized company holidays.
+   */
+  static async getEmployeeStreak(employeeId) {
+    const employee = await prisma.employee.findUnique({
+      where: { id: employeeId },
+      include: {
+        Company: true,
+        user: { select: { role: true, firstName: true, lastName: true } }
+      }
+    });
+
+    if (!employee) {
+      throw { status: 404, message: 'Employee not found.' };
+    }
+
+    // Role Guard: CEO and ADMIN do not have employee streaks
+    const role = employee.user?.role;
+    if (role === 'CEO' || role === 'ADMIN') {
+      return {
+        eligible: false,
+        role,
+        currentStreak: 0,
+        longestStreak: 0,
+        message: 'Streaks are active for Employee, HR, PM, and TL roles only.'
+      };
+    }
+
+    // Fetch company holidays
+    const holidays = await prisma.holiday.findMany({
+      where: employee.companyId ? { companyId: employee.companyId } : {}
+    });
+    const holidayDateStrings = new Set(
+      holidays.map(h => (h.date ? new Date(h.date).toISOString().split('T')[0] : null)).filter(Boolean)
+    );
+
+    // Fetch employee's past attendance records sorted newest to oldest
+    const attendanceRecords = await prisma.attendance.findMany({
+      where: {
+        employeeId,
+        checkIn: { not: null }
+      },
+      orderBy: { date: 'desc' }
+    });
+
+    const attendedDateStrings = new Set(
+      attendanceRecords.map(a => new Date(a.date).toISOString().split('T')[0])
+    );
+
+    const now = new Date();
+    const todayStr = getNormalizedDate(now).toISOString().split('T')[0];
+
+    // Helper: is non-working day (Weekend or Holiday)
+    const isOffDay = (dateObj) => {
+      const day = dateObj.getUTCDay();
+      const dateStr = dateObj.toISOString().split('T')[0];
+      return day === 0 || day === 6 || holidayDateStrings.has(dateStr);
+    };
+
+    let currentStreak = 0;
+    let longestStreak = 0;
+    let tempStreak = 0;
+
+    // 1. Calculate Current Streak backwards from today/yesterday
+    let cursor = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+    const checkedInToday = attendedDateStrings.has(todayStr);
+
+    if (!checkedInToday) {
+      // If employee hasn't checked in yet today, check if yesterday was attended or if today is weekend
+      cursor.setUTCDate(cursor.getUTCDate() - 1);
+      while (isOffDay(cursor)) {
+        cursor.setUTCDate(cursor.getUTCDate() - 1);
+      }
+    }
+
+    // Walk back and count uninterrupted working days
+    while (true) {
+      const dateStr = cursor.toISOString().split('T')[0];
+      if (isOffDay(cursor)) {
+        // Off-days (weekends/holidays) do not break the streak
+        cursor.setUTCDate(cursor.getUTCDate() - 1);
+        continue;
+      }
+
+      if (attendedDateStrings.has(dateStr)) {
+        currentStreak++;
+        cursor.setUTCDate(cursor.getUTCDate() - 1);
+      } else {
+        break; // Streak broken
+      }
+
+      // Safety bound (max 365 days lookback)
+      if (currentStreak > 365) break;
+    }
+
+    // 2. Calculate Longest Streak from all attendance records
+    if (attendanceRecords.length > 0) {
+      const sortedAscDates = Array.from(attendedDateStrings).sort();
+      tempStreak = 1;
+      longestStreak = 1;
+
+      for (let i = 1; i < sortedAscDates.length; i++) {
+        const prev = new Date(sortedAscDates[i - 1]);
+        const curr = new Date(sortedAscDates[i]);
+
+        // Check if every day between prev and curr was either attended or an off-day
+        let check = new Date(prev);
+        check.setUTCDate(check.getUTCDate() + 1);
+        let continuous = true;
+
+        while (check < curr) {
+          if (!isOffDay(check) && !attendedDateStrings.has(check.toISOString().split('T')[0])) {
+            continuous = false;
+            break;
+          }
+          check.setUTCDate(check.getUTCDate() + 1);
+        }
+
+        if (continuous) {
+          tempStreak++;
+          if (tempStreak > longestStreak) longestStreak = tempStreak;
+        } else {
+          tempStreak = 1;
+        }
+      }
+    }
+
+    if (currentStreak > longestStreak) {
+      longestStreak = currentStreak;
+    }
+
+    // Generate badge/rank title
+    let badge = 'Active Starter';
+    if (currentStreak >= 30) badge = '🏆 Elite Champion (30+ Days)';
+    else if (currentStreak >= 14) badge = '🔥 Super Dedicated (2 Weeks)';
+    else if (currentStreak >= 7) badge = '⚡ Consistent Achiever (7 Days)';
+    else if (currentStreak >= 3) badge = '✨ On Fire (3+ Days)';
+
+    return {
+      eligible: true,
+      role,
+      employeeId,
+      currentStreak,
+      longestStreak,
+      checkedInToday,
+      badge,
+      lastCheckedIn: attendanceRecords[0]?.date || null
+    };
+  }
 }

@@ -311,4 +311,78 @@ export class ClientService {
       }
     });
   }
+
+  /**
+   * Delete Client with comprehensive dependency cleanup
+   */
+  static async deleteClient(id) {
+    const client = await prisma.client.findUnique({
+      where: { id },
+      include: {
+        contacts: true,
+        documents: true,
+        onboarding: true,
+        projects: { select: { id: true } },
+        invoices: { select: { id: true } },
+        payments: { select: { id: true } },
+        quotations: { select: { id: true } },
+        refunds: { select: { id: true } }
+      }
+    });
+
+    if (!client) {
+      throw { status: 404, message: 'Client not found.' };
+    }
+
+    return prisma.$transaction(async (tx) => {
+      // 1. Delete associated refunds
+      await tx.refund.deleteMany({ where: { clientId: id } });
+
+      // 2. Delete associated payments
+      await tx.payment.deleteMany({ where: { clientId: id } });
+
+      // 3. Delete invoice line items, then invoices
+      const invoiceIds = client.invoices.map(inv => inv.id);
+      if (invoiceIds.length > 0) {
+        await tx.invoiceItem.deleteMany({ where: { invoiceId: { in: invoiceIds } } });
+        await tx.creditNote.deleteMany({ where: { invoiceId: { in: invoiceIds } } });
+        await tx.invoice.deleteMany({ where: { id: { in: invoiceIds } } });
+      }
+
+      // 4. Delete client onboarding workflow
+      await tx.clientOnboarding.deleteMany({ where: { clientId: id } });
+
+      // 5. Delete quotation items, then quotations
+      const quoteIds = client.quotations.map(q => q.id);
+      if (quoteIds.length > 0) {
+        await tx.quotationItem.deleteMany({ where: { quotationId: { in: quoteIds } } });
+        await tx.quotation.deleteMany({ where: { id: { in: quoteIds } } });
+      }
+
+      // 6. Delete project tasks, team assignments, members, then projects
+      const projectIds = client.projects.map(p => p.id);
+      if (projectIds.length > 0) {
+        await tx.taskComment.deleteMany({ where: { task: { projectId: { in: projectIds } } } });
+        await tx.task.deleteMany({ where: { projectId: { in: projectIds } } });
+        await tx.projectTeamMember.deleteMany({ where: { projectTeam: { projectId: { in: projectIds } } } });
+        await tx.projectTeam.deleteMany({ where: { projectId: { in: projectIds } } });
+        await tx.projectAssignment.deleteMany({ where: { projectId: { in: projectIds } } });
+        await tx.projectMember.deleteMany({ where: { projectId: { in: projectIds } } });
+        await tx.project.deleteMany({ where: { id: { in: projectIds } } });
+      }
+
+      // 7. Unlink converted lead if any
+      await tx.lead.updateMany({
+        where: { convertedClientId: id },
+        data: { convertedClientId: null }
+      });
+
+      // 8. Delete contacts and documents
+      await tx.clientContact.deleteMany({ where: { clientId: id } });
+      await tx.clientDocument.deleteMany({ where: { clientId: id } });
+
+      // 9. Finally delete the client record
+      return tx.client.delete({ where: { id } });
+    });
+  }
 }

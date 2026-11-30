@@ -247,7 +247,7 @@ async function handleOperationalCleanup() {
   console.log('  ✓ Deleted Tasks & Comments');
 
   await prisma.projectTeamMember.deleteMany({
-    where: targetCompanyId ? { team: { companyId: targetCompanyId } } : {}
+    where: targetCompanyId ? { projectTeam: { companyId: targetCompanyId } } : {}
   });
   await prisma.projectTeam.deleteMany({ where: whereCompany });
   await prisma.projectAssignment.deleteMany({ where: whereCompany });

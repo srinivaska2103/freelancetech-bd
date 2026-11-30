@@ -535,5 +535,78 @@ export class ExpenseService {
       breakdownByProject: byProject
     };
   }
+
+  /**
+   * Update expense record details
+   */
+  static async updateExpense(id, data, currentUser) {
+    const expense = await prisma.expense.findUnique({
+      where: { id }
+    });
+
+    if (!expense) {
+      throw { status: 404, message: 'Expense claim not found.' };
+    }
+
+    const isOwner = currentUser && expense.createdById === currentUser.id;
+    const isExecutive = currentUser && [UserRoles.CEO, 'ADMIN', UserRoles.FINANCE_MANAGER].includes(currentUser.role);
+
+    if (!isOwner && !isExecutive) {
+      throw { status: 403, message: 'You are not authorized to edit this expense claim.' };
+    }
+
+    // Disallow editing if already approved or reimbursed unless executive
+    if (expense.status !== ExpenseStatuses.PENDING && !isExecutive) {
+      throw { status: 400, message: 'Only pending expense claims can be modified.' };
+    }
+
+    const { title, category, amount, description, expenseDate, projectId, receiptUrl } = data;
+
+    return prisma.expense.update({
+      where: { id },
+      data: {
+        ...(title && { title: title.trim() }),
+        ...(category && { category }),
+        ...(amount !== undefined && { amount: parseFloat(amount) }),
+        ...(description !== undefined && { description: description?.trim() || null }),
+        ...(expenseDate && { expenseDate: new Date(expenseDate) }),
+        ...(projectId !== undefined && { projectId: projectId || null }),
+        ...(receiptUrl !== undefined && { receiptUrl })
+      },
+      include: {
+        project: { select: { id: true, name: true, projectCode: true } },
+        createdBy: { select: { id: true, firstName: true, lastName: true, email: true, role: true } }
+      }
+    });
+  }
+
+  /**
+   * Delete expense record
+   */
+  static async deleteExpense(id, currentUser) {
+    const expense = await prisma.expense.findUnique({
+      where: { id }
+    });
+
+    if (!expense) {
+      throw { status: 404, message: 'Expense claim not found.' };
+    }
+
+    const isOwner = currentUser && expense.createdById === currentUser.id;
+    const isExecutive = currentUser && [UserRoles.CEO, 'ADMIN', UserRoles.FINANCE_MANAGER].includes(currentUser.role);
+
+    if (!isOwner && !isExecutive) {
+      throw { status: 403, message: 'You are not authorized to delete this expense claim.' };
+    }
+
+    // Disallow deleting if already reimbursed
+    if (expense.status === ExpenseStatuses.REIMBURSED && !isExecutive) {
+      throw { status: 400, message: 'Reimbursed claims cannot be deleted.' };
+    }
+
+    return prisma.expense.delete({
+      where: { id }
+    });
+  }
 }
 

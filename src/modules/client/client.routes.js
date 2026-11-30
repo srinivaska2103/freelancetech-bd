@@ -65,5 +65,11 @@ router.post(
   ClientController.uploadDocument
 );
 
+router.delete(
+  '/:id',
+  authorizeRoles(UserRoles.CEO, UserRoles.HR_MANAGER, UserRoles.PROJECT_MANAGER),
+  ClientController.deleteClient
+);
+
 export default router;
 

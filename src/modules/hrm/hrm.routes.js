@@ -83,6 +83,8 @@ router.post('/attendance/break/end', HrmController.endBreak);
 router.post('/attendance/lunch/start', HrmController.startLunch);
 router.post('/attendance/lunch/end', HrmController.endLunch);
 router.get('/attendance', HrmController.listAttendance);
+router.get('/attendance/streak', HrmController.getEmployeeStreak);
+router.get('/attendance/streak/:employeeId', HrmController.getEmployeeStreak);
 router.get(
   '/attendance/reports/monthly',
   authorizeRoles(UserRoles.CEO, UserRoles.HR_MANAGER, UserRoles.PROJECT_MANAGER),

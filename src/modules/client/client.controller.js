@@ -159,5 +159,32 @@ export class ClientController {
       next(error);
     }
   }
+
+  /**
+   * DELETE /api/v1/clients/:id
+   */
+  static async deleteClient(req, res, next) {
+    try {
+      const { id } = req.params;
+      const deleted = await ClientService.deleteClient(id);
+
+      await recordActivity({
+        userId: req.user?.id,
+        action: 'CLIENT_DELETED',
+        module: 'CRM',
+        recordId: id,
+        details: { companyName: deleted.companyName, clientCode: deleted.clientCode },
+        ipAddress: req.ip,
+        userAgent: req.get('User-Agent')
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: `Client "${deleted.companyName}" and associated data deleted successfully.`
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
 }
 

@@ -379,4 +379,33 @@ export class HrmController {
       next(error);
     }
   }
+
+  static async getEmployeeStreak(req, res, next) {
+    try {
+      let targetEmployeeId = req.params.employeeId || req.query.employeeId;
+
+      // Regular staff check their own streak by default
+      if (!targetEmployeeId) {
+        targetEmployeeId = req.user?.employee?.id;
+      }
+
+      if (!targetEmployeeId) {
+        return res.status(200).json({
+          success: true,
+          data: {
+            eligible: false,
+            role: req.user?.role,
+            currentStreak: 0,
+            longestStreak: 0,
+            message: 'No employee record associated with this account.'
+          }
+        });
+      }
+
+      const streakData = await HrmService.getEmployeeStreak(targetEmployeeId);
+      return res.status(200).json({ success: true, data: streakData });
+    } catch (error) {
+      next(error);
+    }
+  }
 }

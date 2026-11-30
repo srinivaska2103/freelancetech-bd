@@ -166,6 +166,64 @@ export class FinanceController {
     }
   }
 
+  static async updateExpense(req, res, next) {
+    try {
+      const { id } = req.params;
+      let receiptUrl = undefined;
+      if (req.file) {
+        receiptUrl = `/uploads/${req.file.filename}`;
+      }
+
+      const expense = await ExpenseService.updateExpense(
+        id,
+        { ...req.body, ...(receiptUrl && { receiptUrl }) },
+        req.user
+      );
+
+      await recordActivity({
+        userId: req.user?.id,
+        action: 'EXPENSE_UPDATED',
+        module: 'FINANCE',
+        recordId: id,
+        details: { title: expense.title, amount: expense.amount },
+        ipAddress: req.ip,
+        userAgent: req.get('User-Agent')
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: 'Expense claim updated successfully.',
+        data: expense
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async deleteExpense(req, res, next) {
+    try {
+      const { id } = req.params;
+      await ExpenseService.deleteExpense(id, req.user);
+
+      await recordActivity({
+        userId: req.user?.id,
+        action: 'EXPENSE_DELETED',
+        module: 'FINANCE',
+        recordId: id,
+        details: {},
+        ipAddress: req.ip,
+        userAgent: req.get('User-Agent')
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: 'Expense claim deleted successfully.'
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   static async listExpenses(req, res, next) {
     try {
       const { page, limit, category, status, projectId, startDate, endDate, myClaimsOnly } = req.query;
