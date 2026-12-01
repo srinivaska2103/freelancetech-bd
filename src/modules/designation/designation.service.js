@@ -31,11 +31,11 @@ export class DesignationService {
     let upperCode = code ? code.toUpperCase().trim() : cleanTitle.replace(/[^A-Za-z0-9]/g, '').slice(0, 6).toUpperCase();
     if (!upperCode) upperCode = 'DESIG-' + Date.now().toString().slice(-4);
 
-    let existingCode = await prisma.designation.findUnique({ where: { code: upperCode } });
+    let existingCode = await prisma.designation.findFirst({ where: { code: upperCode } });
     let counter = 1;
     while (existingCode) {
       upperCode = `${upperCode.slice(0, 5)}${counter}`;
-      existingCode = await prisma.designation.findUnique({ where: { code: upperCode } });
+      existingCode = await prisma.designation.findFirst({ where: { code: upperCode } });
       counter++;
     }
 

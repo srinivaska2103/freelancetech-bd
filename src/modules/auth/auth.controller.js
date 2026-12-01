@@ -168,6 +168,35 @@ export class AuthController {
   }
 
   /**
+   * PATCH /api/v1/auth/profile
+   */
+  static async updateProfile(req, res, next) {
+    try {
+      const { firstName, lastName } = req.body;
+      if (!firstName || !firstName.trim()) {
+        return res.status(400).json({ success: false, message: 'First name is required.' });
+      }
+      const { default: prisma } = await import('../../config/prisma.js');
+      const updated = await prisma.user.update({
+        where: { id: req.user.id },
+        data: {
+          firstName: firstName.trim(),
+          lastName: lastName !== undefined ? lastName.trim() : req.user.lastName
+        },
+        select: { id: true, firstName: true, lastName: true, email: true, role: true }
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: 'Profile updated successfully.',
+        data: { user: updated }
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
    * POST /api/v1/auth/change-password
    */
   static async changePassword(req, res, next) {

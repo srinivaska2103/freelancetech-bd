@@ -33,6 +33,7 @@ router.post('/reset-password', passwordResetLimiter, validateResetPassword, Auth
 // Authenticated Endpoints
 router.post('/logout', authenticate, AuthController.logout);
 router.get('/me', authenticate, AuthController.getMe);
+router.patch('/profile', authenticate, AuthController.updateProfile);
 router.post('/change-password', authenticate, validateChangePassword, AuthController.changePassword);
 
 // Role-Protected Administration Endpoints

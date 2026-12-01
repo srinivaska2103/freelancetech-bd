@@ -5,7 +5,7 @@ export class DepartmentService {
    * Create department
    */
   static async createDepartment({ name, code, description, status = 'ACTIVE' }) {
-    const existingName = await prisma.department.findUnique({ where: { name: name.trim() } });
+    const existingName = await prisma.department.findFirst({ where: { name: name.trim() } });
     if (existingName) {
       throw { status: 400, message: 'Department with this name already exists.' };
     }
@@ -14,11 +14,11 @@ export class DepartmentService {
     let upperCode = code ? code.toUpperCase().trim() : name.trim().replace(/[^A-Za-z0-9]/g, '').slice(0, 6).toUpperCase();
     if (!upperCode) upperCode = 'DEPT-' + Date.now().toString().slice(-4);
 
-    let existingCode = await prisma.department.findUnique({ where: { code: upperCode } });
+    let existingCode = await prisma.department.findFirst({ where: { code: upperCode } });
     let counter = 1;
     while (existingCode) {
       upperCode = `${upperCode.slice(0, 5)}${counter}`;
-      existingCode = await prisma.department.findUnique({ where: { code: upperCode } });
+      existingCode = await prisma.department.findFirst({ where: { code: upperCode } });
       counter++;
     }
 
@@ -108,7 +108,7 @@ export class DepartmentService {
     }
 
     if (name && name.trim() !== dept.name) {
-      const existingName = await prisma.department.findUnique({ where: { name: name.trim() } });
+      const existingName = await prisma.department.findFirst({ where: { name: name.trim() } });
       if (existingName) {
         throw { status: 400, message: 'Department with this name already exists.' };
       }
