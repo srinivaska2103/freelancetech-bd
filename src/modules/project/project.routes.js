@@ -273,4 +273,11 @@ router.post(
   ProjectController.createTask
 );
 
+// Delete Project: CEO, ADMIN, PROJECT_MANAGER
+router.delete(
+  '/:id',
+  authorizeRoles(UserRoles.CEO, 'ADMIN', UserRoles.PROJECT_MANAGER),
+  ProjectController.deleteProject
+);
+
 export default router;

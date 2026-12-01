@@ -1206,7 +1206,7 @@ export class AuthService {
       await tx.workSchedule.create({
         data: {
           companyId: newCompany.id,
-          name: 'General Corporate Shift',
+          name: `General Corporate Shift (${newCompany.companyCode})`,
           startTime: '09:00',
           endTime: '18:00',
           gracePeriod: 15,
@@ -1219,8 +1219,8 @@ export class AuthService {
       const execDept = await tx.department.create({
         data: {
           companyId: newCompany.id,
-          name: 'Executive Leadership',
-          code: 'EXEC',
+          name: `Executive Leadership (${newCompany.companyCode})`,
+          code: `EXEC-${newCompany.companyCode}`,
           description: 'C-Suite and Executive Direction',
           status: 'ACTIVE'
         }
@@ -1232,7 +1232,7 @@ export class AuthService {
           companyId: newCompany.id,
           departmentId: execDept.id,
           title: 'Chief Executive Officer',
-          code: 'CEO',
+          code: `CEO-${newCompany.companyCode}`,
           description: 'Chief Executive Officer',
           status: 'ACTIVE'
         }

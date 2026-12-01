@@ -661,4 +661,28 @@ export class ProjectService {
       tasks
     };
   }
+
+  /**
+   * Delete a project and its dependent records cleanly
+   */
+  static async deleteProject(id) {
+    const existing = await prisma.project.findUnique({ where: { id } });
+    if (!existing) {
+      throw { status: 404, message: 'Project not found.' };
+    }
+
+    return prisma.$transaction(async (tx) => {
+      await tx.taskComment.deleteMany({ where: { task: { projectId: id } } });
+      await tx.task.deleteMany({ where: { projectId: id } });
+      await tx.projectTeamMember.deleteMany({ where: { projectTeam: { projectId: id } } });
+      await tx.projectTeam.deleteMany({ where: { projectId: id } });
+      await tx.projectAssignment.deleteMany({ where: { projectId: id } });
+      await tx.projectMember.deleteMany({ where: { projectId: id } });
+      await tx.projectMilestone.deleteMany({ where: { projectId: id } });
+      await tx.projectDocument.deleteMany({ where: { projectId: id } });
+      await tx.invoice.updateMany({ where: { projectId: id }, data: { projectId: null } });
+      await tx.expense.updateMany({ where: { projectId: id }, data: { projectId: null } });
+      return tx.project.delete({ where: { id } });
+    });
+  }
 }

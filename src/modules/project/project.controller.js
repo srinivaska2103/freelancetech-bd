@@ -310,4 +310,31 @@ export class ProjectController {
       next(error);
     }
   }
+
+  /**
+   * DELETE /api/v1/projects/:id
+   */
+  static async deleteProject(req, res, next) {
+    try {
+      const { id } = req.params;
+      const deleted = await ProjectService.deleteProject(id);
+
+      await recordActivity({
+        userId: req.user?.id,
+        action: 'PROJECT_DELETED',
+        module: 'PROJECT',
+        recordId: id,
+        details: { name: deleted.name, projectCode: deleted.projectCode },
+        ipAddress: req.ip,
+        userAgent: req.get('User-Agent')
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: 'Project deleted successfully.'
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
 }
