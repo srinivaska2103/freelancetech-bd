@@ -87,7 +87,9 @@ export const authenticate = async (req, res, next) => {
             departmentId: true,
             designationId: true,
             employmentType: true,
-            status: true
+            status: true,
+            department: { select: { id: true, name: true } },
+            designation: { select: { id: true, title: true } }
           }
         }
       }

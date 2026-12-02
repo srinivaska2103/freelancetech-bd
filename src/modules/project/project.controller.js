@@ -36,6 +36,19 @@ export class ProjectController {
   static async listProjects(req, res, next) {
     try {
       const { page, limit, search, status, clientId, type, priority } = req.query;
+      const role = req.user?.role;
+      const isGlobalViewer = ['CEO', 'ADMIN', 'HR_MANAGER', 'FINANCE_MANAGER'].includes(role);
+      const employeeId = !isGlobalViewer ? req.user?.employee?.id : undefined;
+      const userId = !isGlobalViewer ? req.user?.id : undefined;
+
+      if (!isGlobalViewer && !employeeId && !userId) {
+        return res.status(200).json({
+          success: true,
+          data: [],
+          pagination: { page: 1, limit: 10, total: 0, totalPages: 0 }
+        });
+      }
+
       const result = await ProjectService.listProjects({
         page,
         limit,
@@ -43,7 +56,9 @@ export class ProjectController {
         status,
         clientId,
         type,
-        priority
+        priority,
+        employeeId,
+        userId
       });
 
       return res.status(200).json({

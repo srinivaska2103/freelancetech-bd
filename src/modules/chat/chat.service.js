@@ -802,6 +802,7 @@ export class ChatService {
         avatarUrl: true,
         employee: {
           select: {
+            id: true,
             employeeCode: true,
             department: { select: { id: true, name: true } },
             designation: { select: { id: true, title: true } }
@@ -813,9 +814,27 @@ export class ChatService {
 
     const onlineUsers = new Set(getOnlineUsersList());
 
+    // Check today's active check-in status for returned employees
+    const now = new Date();
+    const todayUtc = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+    const empIds = users.map((u) => u.employee?.id).filter(Boolean);
+    const activeAttendances = empIds.length > 0
+      ? await prisma.attendance.findMany({
+          where: {
+            employeeId: { in: empIds },
+            date: todayUtc,
+            checkIn: { not: null },
+            checkOut: null
+          },
+          select: { employeeId: true }
+        })
+      : [];
+    const checkedInSet = new Set(activeAttendances.map((a) => a.employeeId));
+
     return users.map((u) => ({
       ...u,
-      isOnline: onlineUsers.has(u.id)
+      isOnline: onlineUsers.has(u.id),
+      isCheckedIn: u.employee?.id ? checkedInSet.has(u.employee.id) : false
     }));
   }
 

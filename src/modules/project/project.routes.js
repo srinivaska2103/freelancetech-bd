@@ -88,6 +88,23 @@ router.delete(
   TeamController.removeTeamMember
 );
 
+// Employee Availability & Assignment Validation
+router.get(
+  '/availability',
+  authorizeRoles(UserRoles.CEO, 'ADMIN', UserRoles.HR_MANAGER, UserRoles.PROJECT_MANAGER, UserRoles.TEAM_LEADER),
+  TeamController.getEmployeesAvailability
+);
+router.post(
+  '/assignments/validate',
+  authorizeRoles(UserRoles.CEO, 'ADMIN', UserRoles.PROJECT_MANAGER, UserRoles.TEAM_LEADER),
+  TeamController.validateAssignment
+);
+router.get(
+  '/assignments/history',
+  authorizeRoles(UserRoles.CEO, 'ADMIN', UserRoles.HR_MANAGER, UserRoles.PROJECT_MANAGER, UserRoles.TEAM_LEADER),
+  TeamController.getAssignmentHistory
+);
+
 // Project Assignments
 router.get('/assignments', TeamController.listAssignments);
 router.post(

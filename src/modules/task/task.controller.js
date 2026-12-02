@@ -34,7 +34,10 @@ export class TaskController {
    */
   static async listTasks(req, res, next) {
     try {
-      const { page, limit, search, projectId, milestoneId, assignedToId, status, priority } = req.query;
+      let { page, limit, search, projectId, milestoneId, assignedToId, status, priority } = req.query;
+      if (req.user?.role === 'EMPLOYEE') {
+        assignedToId = req.user.id;
+      }
       const result = await TaskService.listTasks({
         page,
         limit,

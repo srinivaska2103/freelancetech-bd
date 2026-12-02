@@ -1,5 +1,6 @@
 import prisma from '../../config/prisma.js';
 import NotificationEngine from '../../services/notificationEngine.js';
+import { recordActivity } from '../../utils/activityLogger.js';
 import { UserRoles } from '../../utils/constants.js';
 
 export class TeamService {
@@ -829,6 +830,21 @@ export class TeamService {
     } catch (err) {
       console.error('Notification err in createAssignment:', err.message);
     }
+
+    await recordActivity({
+      userId: user?.id,
+      action: 'PROJECT_ASSIGNMENT_CREATED',
+      module: 'PROJECT',
+      recordId: assignment.id,
+      details: {
+        projectId: project?.id,
+        projectName: project?.name,
+        employeeId,
+        employeeName: `${employee.user?.firstName || ''} ${employee.user?.lastName || ''}`.trim(),
+        responsibility,
+        priority
+      }
+    });
 
     return this.getAssignmentById(assignment.id, user);
   }
