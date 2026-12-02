@@ -376,6 +376,14 @@ export class EmployeeService {
     const userUpdates = {};
     if (data.firstName) userUpdates.firstName = data.firstName.trim();
     if (data.lastName) userUpdates.lastName = data.lastName.trim();
+    if (data.email && data.email.trim().toLowerCase() !== employee.user.email) {
+      const normalizedEmail = data.email.trim().toLowerCase();
+      const existingEmail = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+      if (existingEmail && existingEmail.id !== employee.userId) {
+        throw { status: 400, message: 'Another user with this email already exists.' };
+      }
+      userUpdates.email = normalizedEmail;
+    }
     if (data.avatarUrl !== undefined) userUpdates.avatarUrl = data.avatarUrl;
     if (data.role) {
       // Safeguard: protect CEO account from being downgraded
