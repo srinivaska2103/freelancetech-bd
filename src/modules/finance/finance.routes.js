@@ -22,7 +22,8 @@ router.get(
   authorizeRoles(
     UserRoles.CEO,
     UserRoles.FINANCE_MANAGER,
-    UserRoles.PROJECT_MANAGER
+    UserRoles.PROJECT_MANAGER,
+    UserRoles.TEAM_LEADER
   ),
   FinanceController.getProjectFinancials
 );

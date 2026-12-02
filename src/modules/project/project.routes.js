@@ -290,6 +290,13 @@ router.post(
   ProjectController.createTask
 );
 
+// Project Lifecycle Transition
+router.post(
+  '/:id/lifecycle',
+  authorizeRoles(UserRoles.CEO, 'ADMIN', UserRoles.PROJECT_MANAGER, UserRoles.TEAM_LEADER, UserRoles.EMPLOYEE),
+  ProjectController.transitionLifecycle
+);
+
 // Delete Project: CEO, ADMIN, PROJECT_MANAGER
 router.delete(
   '/:id',

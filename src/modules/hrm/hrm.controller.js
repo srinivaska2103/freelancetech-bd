@@ -408,4 +408,14 @@ export class HrmController {
       next(error);
     }
   }
+
+  static async getLateAttendanceReport(req, res, next) {
+    try {
+      const { date, month, year, departmentId } = req.query;
+      const report = await HrmService.getLateAttendanceReport({ date, month, year, departmentId });
+      return res.status(200).json({ success: true, data: report });
+    } catch (error) {
+      next(error);
+    }
+  }
 }

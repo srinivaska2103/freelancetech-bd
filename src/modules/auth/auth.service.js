@@ -188,8 +188,8 @@ export class AuthService {
       throw { status: 400, message: 'Refresh token is required.' };
     }
 
-    // 1. If it's a tab-specific session token format (sessionId.rawToken)
-    if (oldRefreshToken.includes('.')) {
+    // 1. If it's a tab-specific session token format (sessionId.rawToken, 2 parts)
+    if (oldRefreshToken.split('.').length === 2) {
       return SessionService.rotateSession({ refreshToken: oldRefreshToken });
     }
 
@@ -247,7 +247,7 @@ export class AuthService {
    */
   static async logout(refreshToken) {
     if (!refreshToken) return;
-    if (refreshToken.includes('.')) {
+    if (refreshToken.split('.').length === 2) {
       const sessionId = refreshToken.split('.')[0];
       await SessionService.revokeSession(sessionId);
     }
@@ -639,10 +639,14 @@ export class AuthService {
       console.log(`[OTP] Email sent successfully`);
     } catch (emailErr) {
       console.log(`[OTP ERROR] Email sending failed: ${emailErr.message}`);
-      throw {
-        status: 500,
-        message: 'Failed to deliver OTP email. Please verify SMTP configuration.'
-      };
+      if (process.env.NODE_ENV !== 'production') {
+        console.log(`[OTP DEV FALLBACK] OTP for ${normalizedEmail}: ${otp}`);
+      } else {
+        throw {
+          status: 500,
+          message: 'Failed to deliver OTP email. Please verify SMTP configuration.'
+        };
+      }
     }
 
     return {

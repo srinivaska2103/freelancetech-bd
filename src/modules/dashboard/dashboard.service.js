@@ -22,9 +22,20 @@ export class DashboardService {
    * 1. Comprehensive CEO Dashboard Statistics
    * Sections: BUSINESS, FINANCE, EMPLOYEES, PROJECTS
    */
-  static async getCeoDashboardStats() {
+  static async getCeoDashboardStats(period = 'THIS_MONTH') {
     const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    let startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    if (period === 'TODAY') {
+      startOfMonth = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+    } else if (period === 'THIS_WEEK') {
+      const day = now.getDay();
+      startOfMonth = new Date(now.getFullYear(), now.getMonth(), now.getDate() - day, 0, 0, 0, 0);
+    } else if (period === 'THIS_QUARTER') {
+      const qMonth = Math.floor(now.getMonth() / 3) * 3;
+      startOfMonth = new Date(now.getFullYear(), qMonth, 1);
+    } else if (period === 'THIS_YEAR') {
+      startOfMonth = new Date(now.getFullYear(), 0, 1);
+    }
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
     const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
 

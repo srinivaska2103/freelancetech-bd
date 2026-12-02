@@ -309,7 +309,11 @@ export class ProjectService {
       }
     });
 
-    if (!project) throw { status: 404, message: 'Project not found.' };
+    if (!project) {
+      const err = new Error('Project not found.');
+      err.statusCode = 404;
+      throw err;
+    }
     return project;
   }
 
@@ -318,7 +322,11 @@ export class ProjectService {
    */
   static async updateProject(id, data) {
     const project = await prisma.project.findUnique({ where: { id } });
-    if (!project) throw { status: 404, message: 'Project not found.' };
+    if (!project) {
+      const err = new Error('Project not found.');
+      err.statusCode = 404;
+      throw err;
+    }
 
     const updates = {};
     if (data.name) updates.name = data.name.trim();
@@ -362,7 +370,11 @@ export class ProjectService {
    */
   static async getMembers(projectId) {
     const project = await prisma.project.findUnique({ where: { id: projectId } });
-    if (!project) throw { status: 404, message: 'Project not found.' };
+    if (!project) {
+      const err = new Error('Project not found.');
+      err.statusCode = 404;
+      throw err;
+    }
 
     return prisma.projectMember.findMany({
       where: { projectId },
@@ -383,7 +395,11 @@ export class ProjectService {
    */
   static async addMember(projectId, { employeeId, role = 'MEMBER' }) {
     const project = await prisma.project.findUnique({ where: { id: projectId } });
-    if (!project) throw { status: 404, message: 'Project not found.' };
+    if (!project) {
+      const err = new Error('Project not found.');
+      err.statusCode = 404;
+      throw err;
+    }
 
     const employee = await prisma.employee.findUnique({ where: { id: employeeId } });
     if (!employee) throw { status: 404, message: 'Employee not found.' };
@@ -443,7 +459,11 @@ export class ProjectService {
    */
   static async addMilestone(projectId, { title, description, dueDate, amount }) {
     const project = await prisma.project.findUnique({ where: { id: projectId } });
-    if (!project) throw { status: 404, message: 'Project not found.' };
+    if (!project) {
+      const err = new Error('Project not found.');
+      err.statusCode = 404;
+      throw err;
+    }
 
     return prisma.projectMilestone.create({
       data: {
@@ -461,7 +481,11 @@ export class ProjectService {
    */
   static async addDocument(projectId, { title, fileUrl, fileType, fileSize, uploadedBy }) {
     const project = await prisma.project.findUnique({ where: { id: projectId } });
-    if (!project) throw { status: 404, message: 'Project not found.' };
+    if (!project) {
+      const err = new Error('Project not found.');
+      err.statusCode = 404;
+      throw err;
+    }
 
     return prisma.projectDocument.create({
       data: {
@@ -701,5 +725,95 @@ export class ProjectService {
       await tx.expense.updateMany({ where: { projectId: id }, data: { projectId: null } });
       return tx.project.delete({ where: { id } });
     });
+  }
+
+  /**
+   * Transition Project Lifecycle with role validation, task completion guard, and audit log
+   */
+  static async transitionLifecycle(id, { action, comment }, user) {
+    const project = await prisma.project.findUnique({
+      where: { id },
+      include: {
+        projectManager: { include: { user: true } }
+      }
+    });
+    if (!project) {
+      const err = new Error('Project not found.');
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const actionMap = {
+      ACCEPT: 'PLANNING',
+      START: 'IN_PROGRESS',
+      PAUSE: 'ON_HOLD',
+      RESUME: 'IN_PROGRESS',
+      SUBMIT_FOR_REVIEW: 'REVIEW',
+      APPROVE: 'COMPLETED',
+      REQUEST_REVISION: 'IN_PROGRESS'
+    };
+
+    const nextStatus = actionMap[action];
+    if (!nextStatus) {
+      const err = new Error(`Invalid lifecycle action: ${action}`);
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (user.role === 'EMPLOYEE') {
+      if (project.projectManagerId || !['START', 'APPROVE'].includes(action)) {
+        const err = new Error('Employees can only start or complete projects when no Project Manager is assigned.');
+        err.statusCode = 403;
+        throw err;
+      }
+    } else if (['APPROVE', 'REQUEST_REVISION'].includes(action)) {
+      if (!['CEO', 'ADMIN', 'PROJECT_MANAGER'].includes(user.role)) {
+        const err = new Error('Only CEO, Admin, or Project Manager can approve or request revisions.');
+        err.statusCode = 403;
+        throw err;
+      }
+    }
+
+    if (action === 'APPROVE') {
+      const incompleteCount = await prisma.task.count({
+        where: {
+          projectId: id,
+          status: { notIn: ['COMPLETED', 'CANCELLED'] }
+        }
+      });
+      if (incompleteCount > 0) {
+        const err = new Error(`Cannot complete project while ${incompleteCount} task(s) remain incomplete.`);
+        err.statusCode = 400;
+        throw err;
+      }
+    }
+
+    const previousStatus = project.status;
+    const updated = await prisma.project.update({
+      where: { id },
+      data: {
+        status: nextStatus,
+        ...(action === 'START' && !project.startDate ? { startDate: new Date() } : {}),
+        ...(action === 'APPROVE' ? { endDate: new Date() } : {})
+      }
+    });
+
+    await prisma.activityLog.create({
+      data: {
+        userId: user.id,
+        companyId: user.companyId || project.companyId,
+        action: `PROJECT_LIFECYCLE_${action}`,
+        module: 'PROJECT',
+        recordId: id,
+        details: {
+          previousStatus,
+          newStatus: nextStatus,
+          comment: comment || null,
+          role: user.role
+        }
+      }
+    }).catch(() => {});
+
+    return updated;
   }
 }

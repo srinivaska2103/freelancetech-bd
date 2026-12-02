@@ -41,6 +41,7 @@ export const initSocketServer = (httpServer) => {
           firstName: true,
           lastName: true,
           role: true,
+          companyId: true,
           avatarUrl: true
         }
       });
@@ -75,10 +76,25 @@ export const initSocketServer = (httpServer) => {
       lastSeen: new Date()
     });
 
-    // Join conversation rooms the user belongs to
-    socket.on('conversation:join', (conversationId) => {
-      if (conversationId) {
-        socket.join(`conv_${conversationId}`);
+    // Join personal user room for direct notifications & unread updates
+    socket.join(`user_${userId}`);
+
+    // Join conversation rooms the user belongs to (with membership & companyId verification)
+    socket.on('conversation:join', async (conversationId) => {
+      if (!conversationId) return;
+      try {
+        const membership = await prisma.conversationMember.findFirst({
+          where: {
+            conversationId,
+            userId,
+            conversation: socket.user.companyId ? { companyId: socket.user.companyId } : undefined
+          }
+        });
+        if (membership) {
+          socket.join(`conv_${conversationId}`);
+        }
+      } catch (err) {
+        console.error('[Socket] conversation:join verification error:', err.message);
       }
     });
 
@@ -103,7 +119,8 @@ export const initSocketServer = (httpServer) => {
       if (conversationId) {
         socket.to(`conv_${conversationId}`).emit('typing:hide', {
           conversationId,
-          userId: socket.user.id
+          userId: socket.user.id,
+          userName: `${socket.user.firstName} ${socket.user.lastName}`
         });
       }
     });

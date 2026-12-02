@@ -11,7 +11,14 @@ export class TeamService {
    * Team Leader can manage if they are a ProjectMember (e.g. TECH_LEAD, MEMBER) or already lead a team on the project.
    */
   static async verifyProjectAccess(projectId, user, requireManage = false) {
-    if (user.role === UserRoles.CEO || user.role === 'ADMIN') return true;
+    if (
+      user.role === UserRoles.CEO ||
+      user.role === 'ADMIN' ||
+      user.role === UserRoles.PROJECT_MANAGER ||
+      user.role === UserRoles.TEAM_LEADER
+    ) {
+      return true;
+    }
 
     const project = await prisma.project.findUnique({
       where: { id: projectId },
@@ -52,7 +59,12 @@ export class TeamService {
    * Get authorized projects for the current user
    */
   static async getAuthorizedProjects(user) {
-    if (user.role === UserRoles.CEO || user.role === 'ADMIN') {
+    if (
+      user.role === UserRoles.CEO ||
+      user.role === 'ADMIN' ||
+      user.role === UserRoles.PROJECT_MANAGER ||
+      user.role === UserRoles.TEAM_LEADER
+    ) {
       return prisma.project.findMany({
         orderBy: { createdAt: 'desc' },
         include: {
@@ -91,7 +103,10 @@ export class TeamService {
    */
   static async getCandidateEmployees() {
     const employees = await prisma.employee.findMany({
-      where: { status: 'ACTIVE' },
+      where: {
+        status: 'ACTIVE',
+        user: { role: { not: 'CEO' } }
+      },
       include: {
         user: { select: { id: true, firstName: true, lastName: true, email: true, avatarUrl: true, role: true } },
         department: { select: { id: true, name: true, code: true } },
@@ -1002,7 +1017,23 @@ export class TeamService {
         designation: { select: { id: true, title: true, code: true } },
         ledProjectTeams: {
           include: {
-            project: { select: { id: true, name: true, projectCode: true, status: true } },
+            project: {
+              select: {
+                id: true,
+                name: true,
+                projectCode: true,
+                status: true,
+                members: {
+                  include: {
+                    employee: {
+                      include: {
+                        user: { select: { id: true, firstName: true, lastName: true, email: true, avatarUrl: true } }
+                      }
+                    }
+                  }
+                }
+              }
+            },
             members: {
               include: {
                 employee: {
@@ -1056,21 +1087,24 @@ export class TeamService {
           role: pm.role,
           assignedAt: pm.assignedAt
         })),
-        ledTeams: (tl.ledProjectTeams || []).map((t) => ({
-          teamId: t.id,
-          teamName: t.teamName,
-          projectId: t.projectId,
-          projectName: t.project?.name,
-          projectCode: t.project?.projectCode,
-          status: t.status,
-          membersCount: t.members?.length || 0,
-          members: t.members?.map((m) => ({
-            id: m.id,
-            employeeId: m.employeeId,
-            fullName: `${m.employee?.user?.firstName || ''} ${m.employee?.user?.lastName || ''}`.trim(),
-            responsibility: m.responsibility
-          }))
-        }))
+        ledTeams: (tl.ledProjectTeams || []).map((t) => {
+          const effectiveMembers = (t.members && t.members.length > 0) ? t.members : (t.project?.members || []);
+          return {
+            teamId: t.id,
+            teamName: t.teamName,
+            projectId: t.projectId,
+            projectName: t.project?.name,
+            projectCode: t.project?.projectCode,
+            status: t.status,
+            membersCount: effectiveMembers.length,
+            members: effectiveMembers.map((m) => ({
+              id: m.id,
+              employeeId: m.employeeId,
+              fullName: `${m.employee?.user?.firstName || ''} ${m.employee?.user?.lastName || ''}`.trim(),
+              responsibility: m.responsibility || m.role || 'Member'
+            }))
+          };
+        })
       };
     });
   }

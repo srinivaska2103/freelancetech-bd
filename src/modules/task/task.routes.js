@@ -21,6 +21,12 @@ router.post(
 
 // Update Task: All team members & managers (status updates, notes, hours)
 router.put('/:id', TaskController.updateTask);
+router.delete(
+  '/:id',
+  authorizeRoles(UserRoles.CEO, 'ADMIN', UserRoles.PROJECT_MANAGER, UserRoles.TEAM_LEADER),
+  TaskController.deleteTask
+);
+router.post('/:id/lifecycle', TaskController.transitionLifecycle);
 
 // Comments: All authenticated staff can comment
 router.post('/:id/comments', TaskController.addComment);

@@ -6,7 +6,7 @@ export class DashboardController {
    */
   static async getCeoDashboardStats(req, res, next) {
     try {
-      const data = await DashboardService.getCeoDashboardStats();
+      const data = await DashboardService.getCeoDashboardStats(req.query.period);
       return res.status(200).json({ success: true, data });
     } catch (error) {
       next(error);

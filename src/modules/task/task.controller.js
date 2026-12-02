@@ -35,16 +35,16 @@ export class TaskController {
   static async listTasks(req, res, next) {
     try {
       let { page, limit, search, projectId, milestoneId, assignedToId, status, priority } = req.query;
-      if (req.user?.role === 'EMPLOYEE') {
-        assignedToId = req.user.id;
-      }
+      const isEmployee = req.user?.role === 'EMPLOYEE';
       const result = await TaskService.listTasks({
         page,
         limit,
         search,
         projectId,
         milestoneId,
-        assignedToId,
+        assignedToId: isEmployee ? undefined : assignedToId,
+        employeeUserId: isEmployee ? req.user.id : undefined,
+        employeeId: isEmployee ? req.user.employee?.id : undefined,
         status,
         priority
       });
@@ -97,6 +97,40 @@ export class TaskController {
         success: true,
         message: 'Task updated successfully.',
         data: updated
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * POST /api/v1/tasks/:id/lifecycle
+   */
+  static async transitionLifecycle(req, res, next) {
+    try {
+      const { id } = req.params;
+      const updated = await TaskService.transitionLifecycle(id, req.body, req.user);
+
+      return res.status(200).json({
+        success: true,
+        message: 'Task lifecycle updated successfully.',
+        data: updated
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * DELETE /api/v1/tasks/:id
+   */
+  static async deleteTask(req, res, next) {
+    try {
+      const { id } = req.params;
+      await TaskService.deleteTask(id, req.user);
+      return res.status(200).json({
+        success: true,
+        message: 'Task deleted successfully.'
       });
     } catch (error) {
       next(error);

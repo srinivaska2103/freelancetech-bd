@@ -291,8 +291,30 @@ export class HrmService {
     });
   }
 
+  static async resolveEmployeeSchedule(employeeId) {
+    const employee = await prisma.employee.findUnique({
+      where: { id: employeeId },
+      include: { department: true }
+    });
+    const schedules = await prisma.workSchedule.findMany({ orderBy: { createdAt: 'asc' } });
+    if (!schedules.length) {
+      return { name: 'Default Shift', startTime: '10:00', endTime: '17:00', gracePeriod: 30, breakMinutes: 60 };
+    }
+    if (employee?.employeeCode) {
+      const empSched = schedules.find((s) => s.name.includes(employee.employeeCode));
+      if (empSched) return empSched;
+    }
+    if (employee?.department?.name) {
+      const deptSched = schedules.find((s) =>
+        s.name.toLowerCase().includes(employee.department.name.toLowerCase())
+      );
+      if (deptSched) return deptSched;
+    }
+    return schedules[0];
+  }
+
   /**
-   * Employee Check-In (with optional location verification)
+   * Employee Check-In (with dynamic WorkSchedule & grace period calculation)
    */
   static async checkIn(employeeId, { latitude, longitude, location, remarks }) {
     const employee = await prisma.employee.findUnique({ where: { id: employeeId } });
@@ -313,10 +335,22 @@ export class HrmService {
       throw { status: 400, message: 'Employee is already checked in for today.' };
     }
 
+    const schedule = await this.resolveEmployeeSchedule(employeeId);
+    const [startH, startM] = (schedule.startTime || '10:00').split(':').map((n) => parseInt(n, 10) || 0);
+    const graceMins = Number(schedule.gracePeriod) || 0;
+    const scheduledStartMins = startH * 60 + startM;
+    const graceCutoffMins = scheduledStartMins + graceMins;
+
     const now = new Date();
-    // Late check-in after 9:30 AM
-    const isLate = now.getHours() > 9 || (now.getHours() === 9 && now.getMinutes() > 30);
+    const actualMins = now.getHours() * 60 + now.getMinutes();
+    const isLate = actualMins > graceCutoffMins;
+    const lateByMins = isLate ? actualMins - graceCutoffMins : 0;
     const status = isLate ? AttendanceStatuses.LATE : AttendanceStatuses.PRESENT;
+
+    const scheduleNote = isLate
+      ? `Late by ${lateByMins} min(s) (Shift ${schedule.startTime}, ${graceMins}m grace)`
+      : `On Time (Shift ${schedule.startTime}, ${graceMins}m grace)`;
+    const combinedRemarks = remarks ? `${remarks} | ${scheduleNote}` : scheduleNote;
 
     const dataPayload = {
       employeeId,
@@ -326,7 +360,7 @@ export class HrmService {
       latitude: latitude ? parseFloat(latitude) : null,
       longitude: longitude ? parseFloat(longitude) : null,
       location: location || null,
-      remarks: remarks || null
+      remarks: combinedRemarks
     };
 
     if (existing) {
@@ -1411,6 +1445,47 @@ export class HrmService {
       checkedInToday,
       badge,
       lastCheckedIn: attendanceRecords[0]?.date || null
+    };
+  }
+
+  /**
+   * Daily & Monthly Late Attendance Report
+   */
+  static async getLateAttendanceReport({ date, month, year, departmentId } = {}) {
+    const where = { status: AttendanceStatuses.LATE };
+    if (date) {
+      where.date = getNormalizedDate(date);
+    } else if (month && year) {
+      const m = parseInt(month, 10);
+      const y = parseInt(year, 10);
+      where.date = {
+        gte: new Date(Date.UTC(y, m - 1, 1)),
+        lte: new Date(Date.UTC(y, m, 0, 23, 59, 59, 999))
+      };
+    }
+    if (departmentId) {
+      where.employee = { departmentId };
+    }
+
+    const records = await prisma.attendance.findMany({
+      where,
+      include: {
+        employee: {
+          select: {
+            id: true,
+            employeeCode: true,
+            user: { select: { firstName: true, lastName: true, email: true } },
+            department: { select: { id: true, name: true } }
+          }
+        }
+      },
+      orderBy: [{ date: 'desc' }, { checkIn: 'desc' }],
+      take: 100
+    });
+
+    return {
+      totalLate: records.length,
+      records
     };
   }
 }

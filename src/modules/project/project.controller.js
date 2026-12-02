@@ -37,7 +37,7 @@ export class ProjectController {
     try {
       const { page, limit, search, status, clientId, type, priority } = req.query;
       const role = req.user?.role;
-      const isGlobalViewer = ['CEO', 'ADMIN', 'HR_MANAGER', 'FINANCE_MANAGER'].includes(role);
+      const isGlobalViewer = ['CEO', 'ADMIN', 'HR_MANAGER', 'FINANCE_MANAGER', 'PROJECT_MANAGER'].includes(role);
       const employeeId = !isGlobalViewer ? req.user?.employee?.id : undefined;
       const userId = !isGlobalViewer ? req.user?.id : undefined;
 
@@ -347,6 +347,24 @@ export class ProjectController {
       return res.status(200).json({
         success: true,
         message: 'Project deleted successfully.'
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * POST /api/v1/projects/:id/lifecycle
+   */
+  static async transitionLifecycle(req, res, next) {
+    try {
+      const { id } = req.params;
+      const { action, comment } = req.body;
+      const updated = await ProjectService.transitionLifecycle(id, { action, comment }, req.user);
+      return res.status(200).json({
+        success: true,
+        message: `Project lifecycle updated (${updated.status}).`,
+        data: updated
       });
     } catch (error) {
       next(error);
