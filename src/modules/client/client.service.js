@@ -44,11 +44,14 @@ export class ClientService {
       additionalContacts = []
     } = data;
 
-    const existingEmail = await prisma.client.findUnique({
-      where: { email: email.toLowerCase() }
-    });
-    if (existingEmail) {
-      throw { status: 400, message: 'Client with this email already exists.' };
+    const normalizedEmail = email && email.trim() ? email.toLowerCase().trim() : null;
+    if (normalizedEmail) {
+      const existingEmail = await prisma.client.findFirst({
+        where: { email: normalizedEmail }
+      });
+      if (existingEmail) {
+        throw { status: 400, message: 'Client with this email already exists.' };
+      }
     }
 
     const clientCode = await this.generateClientCode();
@@ -58,7 +61,7 @@ export class ClientService {
         data: {
           companyName: companyName.trim(),
           clientCode,
-          email: email.toLowerCase(),
+          email: normalizedEmail,
           alternateEmail: alternateEmail ? alternateEmail.toLowerCase() : null,
           phone: phone || null,
           alternatePhone: alternatePhone || null,

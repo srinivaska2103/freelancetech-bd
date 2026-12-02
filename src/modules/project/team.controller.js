@@ -1,4 +1,6 @@
 import { TeamService } from './team.service.js';
+import { AvailabilityService } from './availability.service.js';
+import prisma from '../../config/prisma.js';
 
 export class TeamController {
   static async getAuthorizedProjects(req, res, next) {
@@ -150,6 +152,57 @@ export class TeamController {
     try {
       const result = await TeamService.deleteAssignment(req.params.id, req.user);
       res.json({ success: true, message: result.message });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async getEmployeesAvailability(req, res, next) {
+    try {
+      const { status, departmentId, search } = req.query;
+      const data = await AvailabilityService.getEmployeesAvailability({
+        statusFilter: status,
+        departmentId,
+        search
+      });
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async validateAssignment(req, res, next) {
+    try {
+      const result = await AvailabilityService.validateAssignment(req.body);
+      res.json({ success: true, data: result });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async getAssignmentHistory(req, res, next) {
+    try {
+      const logs = await prisma.activityLog.findMany({
+        where: {
+          module: 'PROJECT',
+          action: {
+            in: [
+              'PROJECT_ASSIGNMENT_CREATED',
+              'PROJECT_ASSIGNMENT_UPDATED',
+              'PROJECT_ASSIGNMENT_DELETED',
+              'TEAM_LEADER_ASSIGNED',
+              'PROJECT_CREATED',
+              'PROJECT_UPDATED'
+            ]
+          }
+        },
+        include: {
+          user: { select: { id: true, firstName: true, lastName: true, role: true } }
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 100
+      });
+      res.json({ success: true, data: logs });
     } catch (err) {
       next(err);
     }

@@ -180,31 +180,48 @@ export class ProjectService {
     clientId,
     type,
     priority,
-    employeeId
+    employeeId,
+    userId
   }) {
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
     const limitNum = Math.max(1, Math.min(100, parseInt(limit, 10) || 10));
     const skip = (pageNum - 1) * limitNum;
 
     const where = {};
+    const andConditions = [];
     if (status) where.status = status;
     if (clientId) where.clientId = clientId;
     if (type) where.type = type;
     if (priority) where.priority = priority;
-    if (employeeId) {
-      where.OR = [
-        { projectManagerId: employeeId },
-        { members: { some: { employeeId } } }
-      ];
+    if (employeeId || userId) {
+      const roleOr = [];
+      if (employeeId) {
+        roleOr.push(
+          { projectManagerId: employeeId },
+          { members: { some: { employeeId } } },
+          { projectTeams: { some: { members: { some: { employeeId } } } } },
+          { assignments: { some: { employeeId } } }
+        );
+      }
+      if (userId) {
+        roleOr.push({ tasks: { some: { assignedToId: userId } } });
+      }
+      andConditions.push({ OR: roleOr });
     }
 
     if (search && search.trim() !== '') {
       const query = search.trim();
-      where.OR = [
-        { name: { contains: query, mode: 'insensitive' } },
-        { projectCode: { contains: query, mode: 'insensitive' } },
-        { client: { companyName: { contains: query, mode: 'insensitive' } } }
-      ];
+      andConditions.push({
+        OR: [
+          { name: { contains: query, mode: 'insensitive' } },
+          { projectCode: { contains: query, mode: 'insensitive' } },
+          { client: { companyName: { contains: query, mode: 'insensitive' } } }
+        ]
+      });
+    }
+
+    if (andConditions.length > 0) {
+      where.AND = andConditions;
     }
 
     const [total, projects] = await Promise.all([
