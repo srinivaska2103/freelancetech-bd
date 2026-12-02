@@ -47,13 +47,13 @@ export class NotificationEngine {
           prisma.notificationPreference.findUnique({ where: { userId } }),
           prisma.user.findUnique({
             where: { id: userId },
-            select: { companyId: true, company: { select: { name: true, companySlug: true } } }
+            select: { companyId: true, Company: { select: { companyName: true, companySlug: true } } }
           })
         ]);
 
-        if (userRecord?.company) {
-          userCompanySlug = userRecord.company.companySlug;
-          userCompanyName = userRecord.company.name;
+        if (userRecord?.Company) {
+          userCompanySlug = userRecord.Company.companySlug;
+          userCompanyName = userRecord.Company.companyName;
         }
 
         if (pref) {
