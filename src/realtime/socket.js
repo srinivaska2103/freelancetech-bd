@@ -57,8 +57,16 @@ export const initSocketServer = (httpServer) => {
     }
   });
 
+  const disconnectTimers = new Map();
+
   io.on('connection', (socket) => {
     const userId = socket.user.id;
+
+    // Cancel pending offline grace timer on reconnect/refresh
+    if (disconnectTimers.has(userId)) {
+      clearTimeout(disconnectTimers.get(userId));
+      disconnectTimers.delete(userId);
+    }
 
     // Track active connection
     if (!userSocketsMap.has(userId)) {
@@ -69,6 +77,10 @@ export const initSocketServer = (httpServer) => {
     // Send the currently connected online user IDs to this connected socket
     socket.emit('users:online', Array.from(userSocketsMap.keys()));
 
+    socket.on('users:get', () => {
+      socket.emit('users:online', Array.from(userSocketsMap.keys()));
+    });
+
     // Broadcast online status to others
     socket.broadcast.emit('user:status', {
       userId,
@@ -78,6 +90,24 @@ export const initSocketServer = (httpServer) => {
 
     // Join personal user room for direct notifications & unread updates
     socket.join(`user_${userId}`);
+
+    // Auto-join all authorized conversation rooms for global real-time sync
+    prisma.conversationMember
+      .findMany({
+        where: {
+          userId,
+          conversation: socket.user.companyId ? { companyId: socket.user.companyId } : undefined
+        },
+        select: { conversationId: true }
+      })
+      .then((memberships) => {
+        for (const m of memberships) {
+          socket.join(`conv_${m.conversationId}`);
+        }
+      })
+      .catch((err) => {
+        console.error('[Socket] Auto-join conversations error:', err.message);
+      });
 
     // Join conversation rooms the user belongs to (with membership & companyId verification)
     socket.on('conversation:join', async (conversationId) => {
@@ -125,19 +155,63 @@ export const initSocketServer = (httpServer) => {
       }
     });
 
-    // Handle user disconnect
+    // Real-time delivery & seen receipt events
+    socket.on('message:delivered', ({ conversationId, messageId }) => {
+      if (conversationId && messageId) {
+        socket.to(`conv_${conversationId}`).emit('message:status', {
+          conversationId,
+          messageId,
+          userId: socket.user.id,
+          status: 'DELIVERED',
+          timestamp: new Date()
+        });
+      }
+    });
+
+    socket.on('message:seen', async ({ conversationId, messageIds }) => {
+      if (conversationId && Array.isArray(messageIds) && messageIds.length > 0) {
+        const now = new Date();
+        // Persist read receipts idempotently in PostgreSQL
+        prisma.messageReadReceipt
+          ?.createMany({
+            data: messageIds.map((messageId) => ({
+              messageId,
+              userId: socket.user.id,
+              readAt: now
+            })),
+            skipDuplicates: true
+          })
+          .catch(() => {});
+
+        socket.to(`conv_${conversationId}`).emit('message:status', {
+          conversationId,
+          messageIds,
+          userId: socket.user.id,
+          userName: `${socket.user.firstName} ${socket.user.lastName}`,
+          status: 'SEEN',
+          timestamp: now
+        });
+      }
+    });
+
+    // Handle user disconnect with 4s grace period for page refreshes
     socket.on('disconnect', () => {
       if (userSocketsMap.has(userId)) {
         const sockets = userSocketsMap.get(userId);
         sockets.delete(socket.id);
         if (sockets.size === 0) {
           userSocketsMap.delete(userId);
-          // Broadcast offline status
-          socket.broadcast.emit('user:status', {
-            userId,
-            status: 'OFFLINE',
-            lastSeen: new Date()
-          });
+          const timer = setTimeout(() => {
+            if (!userSocketsMap.has(userId) || userSocketsMap.get(userId).size === 0) {
+              io.emit('user:status', {
+                userId,
+                status: 'OFFLINE',
+                lastSeen: new Date()
+              });
+            }
+            disconnectTimers.delete(userId);
+          }, 4000);
+          disconnectTimers.set(userId, timer);
         }
       }
     });

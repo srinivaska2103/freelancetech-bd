@@ -2,6 +2,25 @@ import prisma from '../../config/prisma.js';
 import { AttendanceStatuses, LeaveStatuses, PayrollStatuses, BreakTypes } from '../../utils/constants.js';
 import { generatePayslipPdf } from '../../utils/payslipPdfGenerator.js';
 import NotificationEngine from '../../services/notificationEngine.js';
+import { getIO } from '../../realtime/socket.js';
+
+async function emitAttendanceStatus(employeeId, status, activityStatus) {
+  try {
+    const emp = await prisma.employee.findUnique({
+      where: { id: employeeId },
+      select: { userId: true }
+    });
+    if (!emp?.userId) return;
+    const io = getIO();
+    io?.emit('user:status', {
+      userId: emp.userId,
+      status,
+      activityStatus
+    });
+  } catch {
+    // Ignore socket emit errors
+  }
+}
 
 // Helper to normalize calendar date to UTC midnight for PostgreSQL @db.Date consistency
 function getNormalizedDate(dateInput) {
@@ -120,10 +139,26 @@ export class HrmService {
    * Leave Types
    */
   static async listLeaveTypes() {
-    return prisma.leaveType.findMany({
+    let types = await prisma.leaveType.findMany({
       include: { _count: { select: { leaveRequests: true } } },
       orderBy: { name: 'asc' }
     });
+    if (types.length === 0) {
+      await prisma.leaveType.createMany({
+        data: [
+          { name: 'Casual Leave', daysAllowed: 12, isPaid: true, description: 'Personal and casual time off' },
+          { name: 'Sick Leave', daysAllowed: 10, isPaid: true, description: 'Medical and health recovery leave' },
+          { name: 'Earned Leave', daysAllowed: 15, isPaid: true, description: 'Annual privilege / vacation leave' },
+          { name: 'Unpaid Leave', daysAllowed: 30, isPaid: false, description: 'Loss of pay leave' }
+        ],
+        skipDuplicates: true
+      });
+      types = await prisma.leaveType.findMany({
+        include: { _count: { select: { leaveRequests: true } } },
+        orderBy: { name: 'asc' }
+      });
+    }
+    return types;
   }
 
   static async createLeaveType(data) {
@@ -317,7 +352,10 @@ export class HrmService {
    * Employee Check-In (with dynamic WorkSchedule & grace period calculation)
    */
   static async checkIn(employeeId, { latitude, longitude, location, remarks }) {
-    const employee = await prisma.employee.findUnique({ where: { id: employeeId } });
+    const employee = await prisma.employee.findUnique({
+      where: { id: employeeId },
+      include: { user: { select: { role: true } } }
+    });
     if (!employee) throw { status: 404, message: 'Employee not found.' };
 
     const today = getNormalizedDate();
@@ -343,11 +381,15 @@ export class HrmService {
 
     const now = new Date();
     const actualMins = now.getHours() * 60 + now.getMinutes();
-    const isLate = actualMins > graceCutoffMins;
-    const lateByMins = isLate ? actualMins - graceCutoffMins : 0;
+    const empRole = (employee.user?.role || '').toUpperCase();
+    const isExempt = ['CEO', 'ADMIN'].includes(empRole);
+    const isLate = !isExempt && actualMins > graceCutoffMins;
+    const lateByMins = isLate ? actualMins - scheduledStartMins : 0;
     const status = isLate ? AttendanceStatuses.LATE : AttendanceStatuses.PRESENT;
 
-    const scheduleNote = isLate
+    const scheduleNote = isExempt
+      ? `Exempt (${empRole})`
+      : isLate
       ? `Late by ${lateByMins} min(s) (Shift ${schedule.startTime}, ${graceMins}m grace)`
       : `On Time (Shift ${schedule.startTime}, ${graceMins}m grace)`;
     const combinedRemarks = remarks ? `${remarks} | ${scheduleNote}` : scheduleNote;
@@ -363,15 +405,16 @@ export class HrmService {
       remarks: combinedRemarks
     };
 
-    if (existing) {
-      return prisma.attendance.update({
-        where: { id: existing.id },
-        data: dataPayload,
-        include: { breaks: true }
-      });
-    }
+    const saved = existing
+      ? await prisma.attendance.update({
+          where: { id: existing.id },
+          data: dataPayload,
+          include: { breaks: true }
+        })
+      : await prisma.attendance.create({ data: dataPayload, include: { breaks: true } });
 
-    return prisma.attendance.create({ data: dataPayload, include: { breaks: true } });
+    await emitAttendanceStatus(employeeId, 'ONLINE', 'ACTIVE');
+    return saved;
   }
 
   /**
@@ -416,10 +459,12 @@ export class HrmService {
       })
     ]);
 
-    return prisma.attendance.findUnique({
+    const updated = await prisma.attendance.findUnique({
       where: { id: attendance.id },
       include: { breaks: { orderBy: { startTime: 'desc' } } }
     });
+    await emitAttendanceStatus(employeeId, 'ONLINE', 'ON_BREAK');
+    return updated;
   }
 
   /**
@@ -457,7 +502,7 @@ export class HrmService {
     });
     const totalBreakMinutes = allBreaks.reduce((sum, b) => sum + (b.durationMins || 0), 0);
 
-    return prisma.attendance.update({
+    const updated = await prisma.attendance.update({
       where: { id: attendance.id },
       data: {
         status: AttendanceStatuses.PRESENT,
@@ -466,6 +511,8 @@ export class HrmService {
       },
       include: { breaks: { orderBy: { startTime: 'desc' } } }
     });
+    await emitAttendanceStatus(employeeId, 'ONLINE', 'ACTIVE');
+    return updated;
   }
 
   /**
@@ -510,10 +557,12 @@ export class HrmService {
       })
     ]);
 
-    return prisma.attendance.findUnique({
+    const updated = await prisma.attendance.findUnique({
       where: { id: attendance.id },
       include: { breaks: { orderBy: { startTime: 'desc' } } }
     });
+    await emitAttendanceStatus(employeeId, 'ONLINE', 'ON_LUNCH');
+    return updated;
   }
 
   /**
@@ -551,7 +600,7 @@ export class HrmService {
     });
     const totalLunchMinutes = allLunches.reduce((sum, b) => sum + (b.durationMins || 0), 0);
 
-    return prisma.attendance.update({
+    const updated = await prisma.attendance.update({
       where: { id: attendance.id },
       data: {
         status: AttendanceStatuses.PRESENT,
@@ -560,6 +609,8 @@ export class HrmService {
       },
       include: { breaks: { orderBy: { startTime: 'desc' } } }
     });
+    await emitAttendanceStatus(employeeId, 'ONLINE', 'ACTIVE');
+    return updated;
   }
 
   /**
@@ -606,7 +657,7 @@ export class HrmService {
 
     const finalStatus = netWorkingHours < 4 ? AttendanceStatuses.HALF_DAY : AttendanceStatuses.CHECKED_OUT;
 
-    return prisma.attendance.update({
+    const updated = await prisma.attendance.update({
       where: { id: attendance.id },
       data: {
         checkOut: now,
@@ -616,6 +667,9 @@ export class HrmService {
       },
       include: { breaks: { orderBy: { startTime: 'desc' } } }
     });
+
+    await emitAttendanceStatus(employeeId, 'OFFLINE', 'OFFLINE');
+    return updated;
   }
 
   /**

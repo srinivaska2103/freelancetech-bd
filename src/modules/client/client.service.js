@@ -246,7 +246,7 @@ export class ClientService {
 
     const updates = {};
     if (data.companyName) updates.companyName = data.companyName.trim();
-    if (data.email) updates.email = data.email.toLowerCase().trim();
+    if (data.email !== undefined) updates.email = data.email ? data.email.toLowerCase().trim() : '';
     if (data.alternateEmail !== undefined) updates.alternateEmail = data.alternateEmail;
     if (data.phone !== undefined) updates.phone = data.phone;
     if (data.alternatePhone !== undefined) updates.alternatePhone = data.alternatePhone;

@@ -125,6 +125,7 @@ export class AvailabilityService {
     const assignmentsByEmp = new Map();
     const addProjectForEmp = (empId, proj, roleLabel, assignmentId) => {
       if (!empId || !proj?.id) return;
+      if (['COMPLETED', 'CANCELLED'].includes(proj.status)) return;
       if (!assignmentsByEmp.has(empId)) assignmentsByEmp.set(empId, new Map());
       const map = assignmentsByEmp.get(empId);
       if (!map.has(proj.id)) {

@@ -469,6 +469,7 @@ export class ChatService {
     });
 
     for (const m of otherMembers) {
+      emitToUser(m.userId, 'message:new', message);
       emitToUser(m.userId, 'conversation:update', {
         conversationId,
         lastMessage: message
