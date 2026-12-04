@@ -88,8 +88,11 @@ export const initSocketServer = (httpServer) => {
       lastSeen: new Date()
     });
 
-    // Join personal user room for direct notifications & unread updates
+    // Join personal user room and company room for isolated multi-device sync
     socket.join(`user_${userId}`);
+    if (socket.user.companyId) {
+      socket.join(`company_${socket.user.companyId}`);
+    }
 
     // Auto-join all authorized conversation rooms for global real-time sync
     prisma.conversationMember
@@ -171,15 +174,11 @@ export const initSocketServer = (httpServer) => {
     socket.on('message:seen', async ({ conversationId, messageIds }) => {
       if (conversationId && Array.isArray(messageIds) && messageIds.length > 0) {
         const now = new Date();
-        // Persist read receipts idempotently in PostgreSQL
-        prisma.messageReadReceipt
-          ?.createMany({
-            data: messageIds.map((messageId) => ({
-              messageId,
-              userId: socket.user.id,
-              readAt: now
-            })),
-            skipDuplicates: true
+        // Persist lastReadAt in PostgreSQL so read receipts survive page refresh
+        prisma.conversationMember
+          .updateMany({
+            where: { conversationId, userId: socket.user.id },
+            data: { lastReadAt: now }
           })
           .catch(() => {});
 
