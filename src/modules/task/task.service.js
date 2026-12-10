@@ -118,7 +118,13 @@ export class TaskService {
 
     const where = {};
     const andConditions = [];
-    if (projectId) where.projectId = projectId;
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (projectId) {
+      if (!uuidRegex.test(projectId)) {
+        return { tasks: [], pagination: { total: 0, page: 1, limit: 50, totalPages: 0 } };
+      }
+      where.projectId = projectId;
+    }
     if (milestoneId) where.milestoneId = milestoneId;
     if (assignedToId) where.assignedToId = assignedToId;
     if (status) where.status = status;

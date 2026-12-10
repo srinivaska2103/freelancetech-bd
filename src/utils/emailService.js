@@ -31,12 +31,17 @@ export const sendEmailNotification = async ({ to, subject, html, text }) => {
       }
     });
 
+    const safeHtml =
+      html && !html.includes('<!DOCTYPE')
+        ? `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1.0"/></head><body style="margin:0;padding:16px;background:#F8F7FC;font-family:Arial,Helvetica,sans-serif;color:#211B2C;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #E9E5EF;border-radius:12px;padding:24px;"><tr><td style="font-size:14px;line-height:1.6;word-break:break-word;">${html}</td></tr></table></body></html>`
+        : html;
+
     await transporter.sendMail({
       from: process.env.SMTP_FROM || '"Freelance Tech" <noreply@vexatech.in>',
       to,
       subject,
       text,
-      html
+      html: safeHtml
     });
 
     return true;
@@ -251,4 +256,74 @@ export const sendSignupOtpEmail = async ({ to, otp, companyName, ceoName, expiry
   } catch (error) {
     throw error;
   }
+};
+
+
+const renderActionBtn = (url, label) =>
+  url
+    ? `<p style="margin:20px 0 0;"><a href="${url}" style="display:inline-block;padding:10px 20px;background:#873CE8;color:#FFFFFF;text-decoration:none;border-radius:8px;font-weight:bold;font-size:13px;">${label}</a></p>`
+    : '';
+
+export const sendChatMessageEmail = async ({ to, recipientName = 'Team Member', senderName, conversationName, preview = '', actionUrl }) => {
+  const subject = `New message from ${senderName}${conversationName ? ` in ${conversationName}` : ''}`;
+  const html = `<h2 style="margin:0 0 12px;color:#211B2C;font-size:18px;">New Chat Message</h2>
+    <p style="margin:0 0 8px;">Hi ${recipientName},</p>
+    <p style="margin:0 0 12px;"><strong>${senderName}</strong> sent a message${conversationName ? ` in <strong>${conversationName}</strong>` : ''}:</p>
+    ${preview ? `<div style="background:#F8F7FC;border-left:3px solid #873CE8;padding:10px 14px;border-radius:6px;color:#211B2C;">${preview}</div>` : ''}
+    ${renderActionBtn(actionUrl, 'View Conversation')}`;
+  const text = `Hi ${recipientName}, ${senderName} sent a message${conversationName ? ` in ${conversationName}` : ''}: ${preview}`;
+  return sendEmailNotification({ to, subject, html, text });
+};
+
+export const sendLeaveRequestEmail = async ({ to, recipientName = 'Team Member', employeeName, leaveType, fromDate, toDate, days, status = 'PENDING', actionUrl }) => {
+  const subject = `Leave Request (${status}): ${employeeName} – ${leaveType}`;
+  const html = `<h2 style="margin:0 0 12px;color:#211B2C;font-size:18px;">Leave Request Update</h2>
+    <p style="margin:0 0 8px;">Hi ${recipientName},</p>
+    <p style="margin:0 0 12px;"><strong>${employeeName}</strong>'s leave request (<strong>${leaveType}</strong>) is <strong>${status}</strong>.</p>
+    <p style="margin:0 0 6px;color:#777281;">Dates: ${fromDate} to ${toDate} (${days} day(s))</p>
+    ${renderActionBtn(actionUrl, 'View Leave Request')}`;
+  const text = `Hi ${recipientName}, ${employeeName}'s ${leaveType} leave request (${fromDate} to ${toDate}, ${days} days) is ${status}.`;
+  return sendEmailNotification({ to, subject, html, text });
+};
+
+export const sendExpenseClaimEmail = async ({ to, recipientName = 'Team Member', employeeName, category, amount, status = 'PENDING', actionUrl }) => {
+  const subject = `Expense Claim (${status}): ${employeeName} – ₹${amount}`;
+  const html = `<h2 style="margin:0 0 12px;color:#211B2C;font-size:18px;">Expense Claim Update</h2>
+    <p style="margin:0 0 8px;">Hi ${recipientName},</p>
+    <p style="margin:0 0 12px;"><strong>${employeeName}</strong>'s expense claim for <strong>${category}</strong> (<strong>₹${amount}</strong>) is <strong>${status}</strong>.</p>
+    ${renderActionBtn(actionUrl, 'View Expense Claim')}`;
+  const text = `Hi ${recipientName}, ${employeeName}'s expense claim (${category}, ₹${amount}) is ${status}.`;
+  return sendEmailNotification({ to, subject, html, text });
+};
+
+export const sendProjectAssignedEmail = async ({ to, recipientName = 'Team Member', projectName, projectCode, role = 'Member', startDate, endDate, actionUrl }) => {
+  const subject = `Project Assigned: ${projectName}${projectCode ? ` (${projectCode})` : ''}`;
+  const html = `<h2 style="margin:0 0 12px;color:#211B2C;font-size:18px;">New Project Assignment</h2>
+    <p style="margin:0 0 8px;">Hi ${recipientName},</p>
+    <p style="margin:0 0 12px;">You have been assigned to <strong>${projectName}</strong> as <strong>${role}</strong>.</p>
+    ${startDate || endDate ? `<p style="margin:0 0 6px;color:#777281;">Timeline: ${startDate || 'TBD'} → ${endDate || 'Ongoing'}</p>` : ''}
+    ${renderActionBtn(actionUrl, 'Open Project')}`;
+  const text = `Hi ${recipientName}, you have been assigned to project ${projectName} as ${role}.`;
+  return sendEmailNotification({ to, subject, html, text });
+};
+
+export const sendTaskAssignedEmail = async ({ to, recipientName = 'Team Member', taskTitle, projectName, assignedBy, priority = 'MEDIUM', dueDate, actionUrl }) => {
+  const subject = `Task Assigned: ${taskTitle}${projectName ? ` (${projectName})` : ''}`;
+  const html = `<h2 style="margin:0 0 12px;color:#211B2C;font-size:18px;">New Task Assigned</h2>
+    <p style="margin:0 0 8px;">Hi ${recipientName},</p>
+    <p style="margin:0 0 12px;"><strong>${assignedBy || 'Manager'}</strong> assigned you the task <strong>${taskTitle}</strong>${projectName ? ` in <strong>${projectName}</strong>` : ''}.</p>
+    <p style="margin:0 0 6px;color:#777281;">Priority: ${priority}${dueDate ? ` &bull; Due: ${dueDate}` : ''}</p>
+    ${renderActionBtn(actionUrl, 'View Task')}`;
+  const text = `Hi ${recipientName}, you were assigned task "${taskTitle}" (Priority: ${priority}${dueDate ? `, Due: ${dueDate}` : ''}).`;
+  return sendEmailNotification({ to, subject, html, text });
+};
+
+export const sendDeadlineReminderEmail = async ({ to, recipientName = 'Team Member', itemType = 'Task', title, projectName, dueDate, actionUrl }) => {
+  const subject = `Deadline Reminder: ${itemType} "${title}" due ${dueDate}`;
+  const html = `<h2 style="margin:0 0 12px;color:#E05252;font-size:18px;">Upcoming ${itemType} Deadline</h2>
+    <p style="margin:0 0 8px;">Hi ${recipientName},</p>
+    <p style="margin:0 0 12px;">The ${itemType.toLowerCase()} <strong>${title}</strong>${projectName ? ` (${projectName})` : ''} is due on <strong>${dueDate}</strong>.</p>
+    ${renderActionBtn(actionUrl, `Open ${itemType}`)}`;
+  const text = `Hi ${recipientName}, reminder: ${itemType} "${title}" is due on ${dueDate}.`;
+  return sendEmailNotification({ to, subject, html, text });
 };

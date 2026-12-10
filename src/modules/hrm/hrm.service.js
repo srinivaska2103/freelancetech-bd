@@ -777,7 +777,7 @@ export class HrmService {
   /**
    * Apply for leave (Hierarchical Approval Workflow)
    */
-  static async requestLeave({ employeeId, leaveTypeId, startDate, endDate, reason }) {
+  static async requestLeave({ employeeId, leaveTypeId, startDate, endDate, reason, totalDays }) {
     const employee = await prisma.employee.findUnique({
       where: { id: employeeId },
       include: { user: true }
@@ -794,6 +794,7 @@ export class HrmService {
     }
 
     const diffDays = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+    const requestedDays = totalDays != null && parseFloat(totalDays) > 0 ? parseFloat(totalDays) : diffDays;
 
     // Check Leave Balance
     const approvedLeaves = await prisma.leaveRequest.findMany({
@@ -811,10 +812,10 @@ export class HrmService {
     }
 
     const remainingBalance = leaveType.daysAllowed - daysUsed;
-    if (diffDays > remainingBalance) {
+    if (requestedDays > remainingBalance) {
       throw {
         status: 400,
-        message: `Requested ${diffDays} days exceeds remaining leave balance of ${remainingBalance} days.`
+        message: `Requested ${requestedDays} days exceeds remaining leave balance of ${remainingBalance} days.`
       };
     }
 
@@ -824,7 +825,7 @@ export class HrmService {
         leaveTypeId,
         startDate: start,
         endDate: end,
-        totalDays: diffDays,
+        totalDays: requestedDays,
         reason: reason.trim(),
         status: LeaveStatuses.PENDING
       },

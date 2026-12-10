@@ -2,6 +2,7 @@ import prisma from '../../config/prisma.js';
 import { emitToConversation, emitToUser, getOnlineUsersList } from '../../realtime/socket.js';
 import { NotificationService } from '../notification/notification.service.js';
 import NotificationEngine from '../../services/notificationEngine.js';
+import { sendChatMessageEmail } from '../../utils/emailService.js';
 
 export class ChatService {
   /**
@@ -507,6 +508,14 @@ export class ChatService {
             triggerSource: 'Freelance Tech Chat'
           }).catch(() => {});
         } else {
+          sendChatMessageEmail({
+            to: m.user.email,
+            recipientName: `${m.user.firstName} ${m.user.lastName}`,
+            senderName,
+            conversationName: membership.conversation.type === 'GROUP' ? membership.conversation.name : null,
+            preview: content ? content.slice(0, 120) : 'Sent an attachment',
+            actionUrl: `${process.env.FRONTEND_URL || 'http://localhost:3000'}/freelance-tech/${m.user.role?.toLowerCase()?.replace('_', '-') || 'employee'}/chat`
+          }).catch(() => {});
           NotificationService.notifyUser({
             userId: m.userId,
             title,

@@ -1,5 +1,6 @@
 import prisma from '../config/prisma.js';
 import { queueEmail } from '../utils/outboxQueue.js';
+import { sendEmailNotification } from '../utils/emailService.js';
 import { buildCompanyUrl } from '../utils/urlHelper.js';
 
 export class NotificationEngine {
@@ -118,19 +119,31 @@ export class NotificationEngine {
 
       // 4. Queue Email in Transactional Outbox if email is available and allowed
       let emailResult = null;
-      if (recipientEmail && emailAllowed && template && template.isActive) {
+      if (recipientEmail && emailAllowed && (!template || template.isActive)) {
+        const htmlBody =
+          finalHtml ||
+          `<h2 style="margin:0 0 12px;color:#211B2C;font-size:18px;">${finalSubject}</h2><p style="margin:0 0 12px;">${inAppMessage || 'You have a new update in Freelance Workspace.'}</p>`;
+        const textBody = finalText || inAppMessage || finalSubject;
         const dedupKey = idempotencyKey || `${eventKey}-${recipientEmail}-${new Date().toISOString().slice(0, 10)}`;
         emailResult = await queueEmail({
           to: recipientEmail,
           subject: finalSubject,
-          html: finalHtml,
-          text: finalText,
+          html: htmlBody,
+          text: textBody,
           idempotencyKey: dedupKey,
           eventKey,
           recipientName,
-          triggerSource: triggerSource || template.category,
+          triggerSource: triggerSource || template?.category || category,
           metadata: variables
         });
+        if (!emailResult) {
+          sendEmailNotification({
+            to: recipientEmail,
+            subject: finalSubject,
+            html: htmlBody,
+            text: textBody
+          }).catch((err) => console.error('Direct notification email fallback failed:', err.message));
+        }
       }
 
       return { inApp: inAppRecord, email: emailResult };
@@ -156,6 +169,31 @@ export class NotificationEngine {
       results.push(res);
     }
     return results;
+  }
+
+  /**
+   * Convenience wrapper to notify a single user by userId (in-app + queued email)
+   */
+  static async notifyUser(userId, { type = 'INFO', title, message, entityType = 'SYSTEM', entityId = null, actionUrl = null }) {
+    if (!userId) return null;
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, firstName: true, lastName: true }
+    });
+    if (!user?.email) return null;
+    const fullName = `${user.firstName || ''} ${user.lastName || ''}`.trim() || 'Team Member';
+    return this.trigger({
+      eventKey: `${entityType}_${type}`.toUpperCase(),
+      recipientEmail: user.email,
+      recipientName: fullName,
+      userId: user.id,
+      inAppTitle: title,
+      inAppMessage: message,
+      category: entityType,
+      type,
+      actionUrl,
+      idempotencyKey: entityId ? `${entityType}:${entityId}:${user.id}:${Date.now()}` : null
+    });
   }
 }
 
