@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { config } from './config/index.js';
 import apiRoutes from './routes/index.js';
+import performanceRoutes from './modules/performance/performance.routes.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 import { requestLogger } from './middleware/requestLogger.js';
 import { getModernDashboardHtml } from './views/modernDashboardHtml.js';
@@ -56,6 +57,7 @@ app.use('/api/v1', (req, res, next) => {
 });
 
 // API Routes
+app.use('/api/v1/performance', performanceRoutes);
 app.use('/api/v1', apiRoutes);
 
 // 404 & Centralized Error Handlers

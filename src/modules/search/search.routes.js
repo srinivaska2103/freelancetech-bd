@@ -11,9 +11,9 @@ router.get('/', authenticate, async (req, res, next) => {
 
     const [clients, projects, invoices, employees] = await Promise.all([
       prisma.client.findMany({
-        where: queryFilter ? { OR: [{ name: queryFilter }, { company: queryFilter }] } : undefined,
+        where: queryFilter ? { OR: [{ companyName: queryFilter }, { clientCode: queryFilter }] } : undefined,
         take: 5,
-        select: { id: true, name: true, company: true }
+        select: { id: true, companyName: true, clientCode: true }
       }),
       prisma.project.findMany({
         where: queryFilter ? { OR: [{ name: queryFilter }, { projectCode: queryFilter }] } : undefined,
@@ -21,16 +21,16 @@ router.get('/', authenticate, async (req, res, next) => {
         select: { id: true, name: true, projectCode: true }
       }),
       prisma.invoice.findMany({
-        where: queryFilter ? { invoiceNumber: queryFilter } : undefined,
+        where: queryFilter ? { invoiceNo: queryFilter } : undefined,
         take: 5,
-        select: { id: true, invoiceNumber: true, totalAmount: true }
+        select: { id: true, invoiceNo: true, totalAmount: true }
       }),
       prisma.employee.findMany({
         where: queryFilter
           ? {
               OR: [
                 { employeeCode: queryFilter },
-                { designation: queryFilter },
+                { designation: { title: queryFilter } },
                 { user: { firstName: queryFilter } },
                 { user: { lastName: queryFilter } }
               ]
@@ -40,7 +40,7 @@ router.get('/', authenticate, async (req, res, next) => {
         select: {
           id: true,
           employeeCode: true,
-          designation: true,
+          designation: { select: { title: true } },
           user: { select: { firstName: true, lastName: true } }
         }
       })
@@ -51,7 +51,7 @@ router.get('/', authenticate, async (req, res, next) => {
       data: {
         clients: clients.map(c => ({
           id: c.id,
-          title: c.name + (c.company ? ` (${c.company})` : ''),
+          title: c.companyName + (c.clientCode ? ` (${c.clientCode})` : ''),
           href: `/ceo/clients`
         })),
         projects: projects.map(p => ({
@@ -61,12 +61,12 @@ router.get('/', authenticate, async (req, res, next) => {
         })),
         invoices: invoices.map(i => ({
           id: i.id,
-          title: `${i.invoiceNumber} (₹${Number(i.totalAmount || 0).toLocaleString()})`,
+          title: `${i.invoiceNo} (₹${Number(i.totalAmount || 0).toLocaleString()})`,
           href: `/accounting/invoices`
         })),
         employees: employees.map(e => ({
           id: e.id,
-          title: `${e.user?.firstName || ''} ${e.user?.lastName || ''} (${e.designation || e.employeeCode})`.trim(),
+          title: `${e.user?.firstName || ''} ${e.user?.lastName || ''} (${e.designation?.title || e.employeeCode})`.trim(),
           href: `/ceo/employees`
         }))
       }

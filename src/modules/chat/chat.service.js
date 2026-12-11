@@ -479,6 +479,15 @@ export class ChatService {
       // If user is not muted, trigger in-app & email notification
       if (!m.isMuted) {
         const senderName = `${message.sender.firstName} ${message.sender.lastName}`;
+        let displayContent = content;
+        if (displayContent && displayContent.startsWith('[POLL]')) {
+          try {
+            const p = JSON.parse(displayContent.slice(6));
+            displayContent = `Poll: ${p.question || 'New Poll'}`;
+          } catch {
+            displayContent = 'Poll';
+          }
+        }
         const title = membership.conversation.type === 'GROUP'
           ? `${senderName} in ${membership.conversation.name}`
           : `New message from ${senderName}`;
@@ -513,13 +522,13 @@ export class ChatService {
             recipientName: `${m.user.firstName} ${m.user.lastName}`,
             senderName,
             conversationName: membership.conversation.type === 'GROUP' ? membership.conversation.name : null,
-            preview: content ? content.slice(0, 120) : 'Sent an attachment',
+            preview: displayContent ? displayContent.slice(0, 120) : 'Sent an attachment',
             actionUrl: `${process.env.FRONTEND_URL || 'http://localhost:3000'}/freelance-tech/${m.user.role?.toLowerCase()?.replace('_', '-') || 'employee'}/chat`
           }).catch(() => {});
           NotificationService.notifyUser({
             userId: m.userId,
             title,
-            message: content ? (content.length > 80 ? content.slice(0, 80) + '...' : content) : `Sent an attachment`,
+            message: displayContent ? (displayContent.length > 80 ? displayContent.slice(0, 80) + '...' : displayContent) : `Sent an attachment`,
             type: 'INFO',
             linkUrl: `/chat`
           }).catch(() => {});
